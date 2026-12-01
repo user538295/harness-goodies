@@ -207,7 +207,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 1.1 — Python port of the task-section parser
 
-- [ ] **File**: [skills/estimate/estimation/task_section.py](skills/estimate/estimation/task_section.py), [skills/estimate/tests/fixtures/task_sections](skills/estimate/tests/fixtures/task_sections) with matching `*.expected` files
+- [x] **File**: [skills/estimate/estimation/task_section.py](skills/estimate/estimation/task_section.py), [skills/estimate/tests/fixtures/task_sections](skills/estimate/tests/fixtures/task_sections) with matching `*.expected` files
 - **Estimate** · 3.0h
 - **Depends on**: nothing
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_task_section.py](skills/estimate/tests/test_task_section.py):
