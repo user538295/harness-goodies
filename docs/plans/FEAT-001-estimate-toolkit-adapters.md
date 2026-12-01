@@ -420,7 +420,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 4.3 — Scripted end-to-end dry run
 
-- [ ] **File**: [skills/estimate/tests/test_toolkit_dry_run.py](skills/estimate/tests/test_toolkit_dry_run.py)
+- [x] **File**: [skills/estimate/tests/test_toolkit_dry_run.py](skills/estimate/tests/test_toolkit_dry_run.py)
 - **Estimate** · 2.0h
 - **Depends on**: Task 3.3
 - **Tests (TDD)** — write first — the test file is the task:
