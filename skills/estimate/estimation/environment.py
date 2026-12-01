@@ -1,6 +1,6 @@
 """Everything a run takes from the machine. Each argument defaults to the real thing and is a test injection point: the streams,
 the working folder, today's date, `which` (finds `check-jsonschema`) and `run`, the one process runner behind git,
-`plan-progress.sh`, `check-jsonschema` and session-log."""
+`check-jsonschema` and session-log."""
 import os
 import shutil
 import subprocess

@@ -2,6 +2,8 @@
 every outcome into stdout JSON, `estimate:` lines on stderr and an exit code (0 ok, 1 runtime error, 2 bad arguments)."""
 import os
 
+from estimation.adapters import Registry
+from estimation.adapters.harness_goodies import HarnessGoodiesAdapter
 from estimation.arguments import parse
 from estimation.commands import Commands
 from estimation.errors import ArgumentError, EstimateError
@@ -12,7 +14,6 @@ EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
 EXIT_BAD_ARGUMENTS = 2
 ERROR_PREFIX = "estimate: "
-PLAN_PROGRESS_FROM_SKILL = (os.pardir, "implement", "scripts", "plan-progress.sh")
 SESSION_LOG_FROM_SKILL = (os.pardir, "session-log", "session_log.py")
 REPORT_ASSETS = "report"  # the skill's folder of the report template and the vendored Chart.js
 
@@ -41,8 +42,7 @@ def _emit(stream, text):
 def _dispatch(invocation, environment, skill_dir):
     project = Project(environment.get_cwd(), environment.run)
     check = SchemaCheck(skill_dir, environment.which, environment.run)
-    commands = Commands(project, EstimationStore(project.root, check), environment,
-                        os.path.normpath(os.path.join(skill_dir, *PLAN_PROGRESS_FROM_SKILL)),
+    commands = Commands(project, EstimationStore(project.root, check), environment, Registry(HarnessGoodiesAdapter()),
                         os.path.join(skill_dir, REPORT_ASSETS),
                         os.path.normpath(os.path.join(skill_dir, *SESSION_LOG_FROM_SKILL)))
     options = invocation.options
@@ -51,7 +51,7 @@ def _dispatch(invocation, environment, skill_dir):
         "read": lambda: commands.read(options["--references"]),
         "save": lambda: commands.save(positionals[0]),
         "remove": lambda: commands.remove(positionals[0]),
-        "doc-stats": lambda: commands.doc_stats(positionals[0], options["--plan-progress"]),
+        "doc-stats": lambda: commands.doc_stats(positionals[0]),
         "git-stats": lambda: commands.git_stats(positionals[0]),
         "match-sessions": lambda: commands.match_sessions(positionals[0], options["--session-log"]),
         "collect": lambda: commands.collect(positionals[0], options["--harness"], options["--session-log"], options["--session-dir"],

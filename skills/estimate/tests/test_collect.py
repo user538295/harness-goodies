@@ -5,11 +5,15 @@ and accepted ones that no other feature claims (their lines are counted from git
 sessions that worked on the feature (every session of the project since it began, by the `match-sessions` rule over
 every stored feature, plus the latest one of the session folder) are attached with their usage. A session is only ever added
 to or refreshed, never dropped or shrunk, and a prompt that several features share is split equally between them."""
+import json
 import os
+import shutil
+import subprocess
+import sys
 import unittest
 
 from estimation.features import derive_usage
-from tests.support import (EXIT_BAD_ARGUMENTS, EXIT_OK, EXIT_RUNTIME_ERROR, FEATURES_PATH, ProjectTestCase, agent_row, document,
+from tests.support import (SKILL_DIR, EXIT_BAD_ARGUMENTS, EXIT_OK, EXIT_RUNTIME_ERROR, FEATURES_PATH, ProjectTestCase, agent_row, document,
                            list_entry, listed_with_rows, new_feature, prompt_row, tokens_of, usage_payload)
 
 HARNESSES = ("claude", "codex", "cursor", "omp", "opencode")
@@ -89,6 +93,28 @@ class CollectTestCase(ProjectTestCase):
 
     def usage_calls(self):
         return [call["argv"] for call in self.session_log.calls() if call["argv"][1] == "usage" and call["argv"][2] != "--latest"]
+
+
+class WithoutImplementSkillTest(CollectTestCase):
+    def test_collect_and_find_sets_work_without_the_implement_skill(self):
+        # A copy of the estimate skill beside no `implement` skill: nothing of the task counting may reach for a sibling skill.
+        copy = os.path.join(self.base, "skills", "estimate")
+        shutil.copytree(SKILL_DIR, copy, ignore=shutil.ignore_patterns("__pycache__", "tests", ".pytest_cache"))
+        self.assertFalse(os.path.exists(os.path.join(self.base, "skills", "implement")))
+        self.seed_feature()
+        self.commit("BE-1", {PLAN: TASKS_ONE_DONE}, when=at("11:00:00"))
+
+        def run(*argv):
+            done = subprocess.run([sys.executable, os.path.join(copy, "estimate.py"), *argv], cwd=self.root, capture_output=True,
+                                  text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+            self.assertEqual(0, done.returncode, done.stderr)
+            return done.stdout
+
+        found = json.loads(run("find-sets"))["sets"]
+        self.assertEqual([[BRIEF, PLAN]], [item["docs"] for item in found])
+        self.assertEqual((2, 1), (found[0]["plan"]["tasks"], found[0]["plan"]["completed"]))
+        collected = json.loads(run("collect", PLAN, "--harness", "claude", "--session-log", self.session_log.path))
+        self.assertEqual(("in-progress", 2), (collected["feature"]["status"], collected["feature"]["plan"]["tasks"]))
 
 
 class CommitsAndPlanTest(CollectTestCase):

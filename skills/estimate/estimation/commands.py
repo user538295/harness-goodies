@@ -91,14 +91,14 @@ def _not_shrinking(feature, entries):
 
 
 class Commands:
-    def __init__(self, project, store, environment, plan_progress, report_assets, session_log):
-        """`plan_progress` is the default `plan-progress.sh` (the /implement skill's, next to this skill); `report_assets` is the
+    def __init__(self, project, store, environment, registry, report_assets, session_log):
+        """`registry` hands out the adapter that reads a document; `report_assets` is the
         folder of the report's page template and its vendored Chart.js; `session_log` is the absolute path of the sibling
         session-log skill's `session_log.py`, which runs unless a command is given another."""
         self.project = project
         self.store = store
         self.environment = environment
-        self.plan_progress = plan_progress
+        self.registry = registry
         self.report_assets = report_assets
         self.session_log = session_log
 
@@ -149,9 +149,8 @@ class Commands:
         self.store.remove(removed)
         return removed, duplicates([feature for feature in features if feature is not removed])
 
-    def doc_stats(self, doc, plan_progress=None):
-        script = self.plan_progress if plan_progress is None else self.project.absolute(plan_progress)
-        return doc_stats(self.project.absolute(doc), script, self.environment.run), []
+    def doc_stats(self, doc):
+        return doc_stats(self.project, self.registry, self._history(), self.project.stored(doc)), []
 
     def _features(self, features_text):
         """The FeatureClaims of a `{"features": [{"name", "id", "docs", "taskIds", "commits"}]}` argument, in its order; `commits`
@@ -372,7 +371,7 @@ class Commands:
         accepted = self._accepted_commits(accept)
         history = self._history()
         missing = []
-        stats = doc_stats(self.project.absolute(doc), self.plan_progress, self.environment.run)
+        stats = doc_stats(self.project, self.registry, history, self.project.stored(doc))
         merge_plan(feature["plan"], stats)
         missing.extend(stats["missing"])
         self._read_docs(feature, doc, history, document)
@@ -458,7 +457,7 @@ class Commands:
 
     def find_sets(self):
         """The planning-doc sets of the project and whether each is delivered (`doc_sets`)."""
-        return doc_sets(self.project, self._history(), self.plan_progress, self.environment.run), []
+        return doc_sets(self.project, self._history(), self.registry), []
 
     def check_text(self, texts_text):
         """The problems of a `{"description"?, "effort"?}` request's texts (`{"problems": [...]}`, [] when they pass)."""

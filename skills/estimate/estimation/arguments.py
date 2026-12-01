@@ -26,7 +26,7 @@ COMMANDS = {
     "read": Spec((), {"--references": Kind.FLAG}),
     "save": Spec(("<entry-json | ->",), {}),
     "remove": Spec(("<file>",), {}),
-    "doc-stats": Spec(("<file.md>",), {"--plan-progress": Kind.SINGLE}),
+    "doc-stats": Spec(("<file.md>",), {}),
     "git-stats": Spec(("<features-json | ->",), {}),
     "match-sessions": Spec(("<features-json | ->",), {"--session-log": Kind.SINGLE}),
     "collect": Spec(("<file.md>",), {HARNESS_OPTION: Kind.REQUIRED, "--session-log": Kind.SINGLE, "--session-dir": Kind.SINGLE,

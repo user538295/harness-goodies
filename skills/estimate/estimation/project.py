@@ -4,6 +4,8 @@ was created."""
 import os
 from datetime import date
 
+from estimation.errors import EstimateError
+
 GIT_SUCCESS = 0
 
 
@@ -40,6 +42,14 @@ class Project:
     def located(self, stored):
         """The absolute path of a stored path."""
         return stored if os.path.isabs(stored) else os.path.join(self.root, *stored.split("/"))
+
+    def read_text(self, stored):
+        """The text of the file at a stored path; one that cannot be read is an EstimateError."""
+        try:
+            with open(self.located(stored), encoding="utf-8", errors="replace") as handle:
+                return handle.read()
+        except OSError as error:
+            raise EstimateError("cannot read %s: %s" % (stored, error.strerror or error)) from error
 
     def created_day(self, stored):
         """The day the file of a stored path was created (its birth time; Linux keeps none, so its last change), or None when

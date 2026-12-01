@@ -1,7 +1,7 @@
 """`find-sets`: every planning-doc set of the project (briefs, team plans, plans and task files grouped by folder and stem, by
 front-matter links and by a shared first heading, never by links in the text) and whether its task list is all ticked. Inside git
 the docs are the tracked and untracked-not-ignored files; outside git a walk that skips hidden and dependency folders. Counts come
-from the real sibling `implement/scripts/plan-progress.sh --counts`."""
+from the Python task-section parser."""
 import os
 import unittest
 
@@ -37,6 +37,14 @@ ALL_TICKED = (True, True, True)
 PHASES = 1
 
 
+ADAPTER = "harness-goodies"
+
+
+def position_keys(count):
+    """The unit keys of `tasks_file`: its tasks carry no ID, so each is keyed by its 1-based position."""
+    return [str(number) for number in range(1, count + 1)]
+
+
 def delivered_plan(task_count):
     return {"phases": PHASES, "tasks": task_count, "completed": task_count, "estimatedHours": float(task_count)}
 
@@ -57,12 +65,14 @@ class FindSetsTest(ProjectTestCase):
         payload = self.find_sets()
         self.assertEqual({"sets": [{"docs": ["docs/export-brief.md", "docs/export-plan.md", "docs/export-tasks.md"],
                                     "planDoc": "docs/export-tasks.md", "plan": delivered_plan(len(ALL_TICKED)),
-                                    "delivered": True, "missing": []}], "missing": []}, payload)
+                                    "delivered": True, "missing": [], "adapter": ADAPTER,
+                                    "unitKeys": position_keys(len(ALL_TICKED))}], "missing": []}, payload)
 
     def test_a_brief_alone_is_not_delivered_and_says_why(self):
         self.commit("brief", {"docs/export-brief.md": BRIEF})
         self.assertEqual([{"docs": ["docs/export-brief.md"], "planDoc": None, "plan": None, "delivered": False,
-                           "missing": ["no plan or tasks file with tasks"]}], self.find_sets()["sets"])
+                           "missing": ["no plan or tasks file with tasks"], "adapter": ADAPTER, "unitKeys": []}],
+                         self.find_sets()["sets"])
 
     def test_a_plan_without_tasks_is_no_plan_doc(self):
         self.commit("plan", {"docs/export-plan.md": PLAN})
@@ -75,7 +85,8 @@ class FindSetsTest(ProjectTestCase):
         self.assertEqual([{"docs": ["export_tasks.md"], "planDoc": "export_tasks.md",
                            "plan": {"phases": None, "tasks": 2, "completed": 1, "estimatedHours": None}, "delivered": False,
                            "missing": ["export_tasks.md: phases: a flat task list (no ### phase headings)",
-                                       "export_tasks.md: estimatedHours: no task line ends with '· <hours>h'"]}],
+                                       "export_tasks.md: estimatedHours: no task line ends with '· <hours>h'"],
+                           "adapter": ADAPTER, "unitKeys": ["1", "2"]}],
                          self.find_sets()["sets"])
 
     def test_the_stem_compares_case_insensitively_and_other_stems_stay_apart(self):
@@ -106,8 +117,17 @@ class FindSetsTest(ProjectTestCase):
         self.assertEqual([{"docs": ["Documentation/Completed/eval-gate-tasks.md", "Documentation/Completed/gate-v2-brief.md"],
                            "planDoc": "Documentation/Completed/eval-gate-tasks.md", "plan": delivered_plan(len(ALL_TICKED)),
                            "delivered": True,
-                           "missing": ["Documentation/Completed/eval-gate-tasks.md: front matter plan: gone-plan.md not found"]}],
+                           "missing": ["Documentation/Completed/eval-gate-tasks.md: front matter plan: gone-plan.md not found"],
+                           "adapter": ADAPTER, "unitKeys": position_keys(len(ALL_TICKED))}],
                          self.find_sets()["sets"])
+
+    def test_find_sets_keeps_missing_lines_per_set(self):
+        self.commit("docs", {
+            "docs/a-tasks.md": with_front_matter(tasks_file("A", *ALL_TICKED), plan="gone-a.md"),
+            "docs/b-tasks.md": with_front_matter(tasks_file("B", *ALL_TICKED), plan="gone-b.md")})
+        self.assertEqual([["docs/a-tasks.md: front matter plan: gone-a.md not found"],
+                          ["docs/b-tasks.md: front matter plan: gone-b.md not found"]],
+                         [found["missing"] for found in self.find_sets()["sets"]])
 
     def test_a_shared_first_heading_joins_differently_named_docs_of_one_folder(self):
         self.commit("docs", {
