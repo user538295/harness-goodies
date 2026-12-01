@@ -1,0 +1,18 @@
+{
+  "name": "superpowers",
+  "docs": [
+    {"kind": "brief", "glob": "docs/superpowers/specs/*.md"},
+    {"kind": "plan", "glob": "docs/superpowers/plans/*.md"}
+  ],
+  "group": {"by": "header-link", "pattern": "^\\*\\*Spec:\\*\\*\\s*(.+)$"},
+  "units": {"kind": "headings", "doc": "plan", "pattern": "^### Task (\\S+?):\\s*(.*)$"},
+  "done": {
+    "rule": "ledger",
+    "ledger": {
+      "glob": ".superpowers/sdd/*/progress.md",
+      "owner": "plan-path",
+      "pattern": "^\\s*(?:[-*]\\s+)?Task (\\S+): complete \\(commits ([0-9a-f]{7,64})\\.\\.([0-9a-f]{7,64})"
+    }
+  },
+  "files": {"pattern": "^- (?:Create|Modify|Test): `([^`:]+)"}
+}

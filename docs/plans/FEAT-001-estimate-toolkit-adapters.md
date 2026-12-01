@@ -308,7 +308,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 2.5 — Presets `superpowers` and `mattpocock`
 
-- [ ] **File**: [skills/estimate/adapters/superpowers.json](skills/estimate/adapters/superpowers.json), [skills/estimate/adapters/mattpocock.json](skills/estimate/adapters/mattpocock.json), [skills/estimate/tests/fixtures/superpowers](skills/estimate/tests/fixtures/superpowers), [skills/estimate/tests/fixtures/mattpocock](skills/estimate/tests/fixtures/mattpocock)
+- [x] **File**: [skills/estimate/adapters/superpowers.json](skills/estimate/adapters/superpowers.json), [skills/estimate/adapters/mattpocock.json](skills/estimate/adapters/mattpocock.json), [skills/estimate/tests/fixtures/superpowers](skills/estimate/tests/fixtures/superpowers), [skills/estimate/tests/fixtures/mattpocock](skills/estimate/tests/fixtures/mattpocock)
 - **Estimate** · 3.0h
 - **Depends on**: Tasks 2.3, 2.4
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_presets.py](skills/estimate/tests/test_presets.py):

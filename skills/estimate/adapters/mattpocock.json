@@ -1,0 +1,15 @@
+{
+  "name": "mattpocock",
+  "docs": [
+    {"kind": "brief", "glob": ".scratch/*/spec.md"},
+    {"kind": "plan", "glob": ".scratch/*/issues/*.md"}
+  ],
+  "group": {"by": "path", "pattern": "^(\\.scratch/[^/]+)/"},
+  "units": {
+    "kind": "files",
+    "doc": "plan",
+    "exclude_status": ["wontfix"],
+    "exclude_pattern": "^\\s*(?:\\*\\*)?Type:(?:\\*\\*)?\\s*(research|prototype|grilling|task)\\b"
+  },
+  "done": {"rule": "status", "statuses": ["resolved", "closed", "done"]}
+}
