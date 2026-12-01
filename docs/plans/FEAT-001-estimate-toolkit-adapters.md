@@ -262,7 +262,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 2.2 — Segment-aware globs, fence-aware scanner, adapter listing
 
-- [ ] **File**: [skills/estimate/estimation/adapters/globs.py](skills/estimate/estimation/adapters/globs.py), [skills/estimate/estimation/adapters/markdown.py](skills/estimate/estimation/adapters/markdown.py), [skills/estimate/estimation/doc_sets.py](skills/estimate/estimation/doc_sets.py)
+- [x] **File**: [skills/estimate/estimation/adapters/globs.py](skills/estimate/estimation/adapters/globs.py), [skills/estimate/estimation/adapters/markdown.py](skills/estimate/estimation/adapters/markdown.py), [skills/estimate/estimation/doc_sets.py](skills/estimate/estimation/doc_sets.py)
 - **Estimate** · 3.0h
 - **Depends on**: Task 1.2
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_globs.py](skills/estimate/tests/test_globs.py), [skills/estimate/tests/test_markdown_scan.py](skills/estimate/tests/test_markdown_scan.py), [skills/estimate/tests/test_find_sets.py](skills/estimate/tests/test_find_sets.py):

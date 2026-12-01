@@ -8,6 +8,7 @@ from estimation.errors import EstimateError
 from estimation.line_kinds import VENDORED_SEGMENTS
 
 HIDDEN_PREFIX = "."
+GIT_FOLDER = ".git"
 NO_PLAN_DOC = "no plan or tasks file with tasks"
 
 
@@ -31,6 +32,38 @@ def _listed(project, history):
         return [], [str(error)]
 
 
+def _root_files(project, root):
+    """The project-relative paths of the files under the adapter folder `root`, dot-folders and git-ignored files included. A
+    root that is absolute, climbs out of the project or resolves outside it lists nothing, and so does a file whose real path lies
+    outside the project (a link out of it); folders are not followed through links."""
+    if not root or os.path.isabs(root) or os.pardir in root.split("/"):
+        return []
+    base = os.path.join(project.root, *root.split("/"))
+    inside = project.root + os.sep
+    if not (os.path.realpath(base) + os.sep).startswith(inside):
+        return []
+    paths = []
+    for folder, folders, files in os.walk(base):
+        folders[:] = [name for name in folders if name != GIT_FOLDER]
+        relative = os.path.relpath(folder, project.root).replace(os.sep, "/")
+        paths += [relative + "/" + name for name in files if os.path.realpath(os.path.join(folder, name)).startswith(inside)]
+    return paths
+
+
+def listed(project, history, adapters=()):
+    """(the project's file paths: the listing of `_listed` plus the files under each adapter's `roots()`, without duplicates,
+    the reasons they could not be listed)."""
+    paths, missing = _listed(project, history)
+    seen = set(paths)
+    for adapter in adapters:
+        for root in adapter.roots():
+            for path in _root_files(project, root):
+                if path not in seen:
+                    seen.add(path)
+                    paths.append(path)
+    return paths, missing
+
+
 def _described(project, adapter, ranges, feature_set):
     """The `{"docs", "planDoc", "plan", "delivered", "missing", "adapter", "unitKeys"}` of one set."""
     docs, missing = list(feature_set.docs), list(feature_set.missing)
@@ -48,9 +81,10 @@ def _described(project, adapter, ranges, feature_set):
             "unitKeys": [unit.key for unit in units]}
 
 
-def doc_sets(project, history, registry):
-    """The `find-sets` payload: `{"sets", "missing"}`, `missing` naming what kept the project's files from being listed."""
-    paths, missing = _listed(project, history)
+def doc_sets(project, history, registry, adapters=()):
+    """The `find-sets` payload: `{"sets", "missing"}`, `missing` naming what kept the project's files from being listed;
+    the folders of `adapters` (objects with `roots()`) are listed too, hidden or git-ignored ones included."""
+    paths, missing = listed(project, history, adapters)
     adapter = registry.fallback
     result = adapter.sets(project, paths)
     return {"sets": [_described(project, adapter, history, feature_set) for feature_set in result.sets],

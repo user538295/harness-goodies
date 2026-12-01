@@ -5,6 +5,11 @@ from the Python task-section parser."""
 import os
 import unittest
 
+from estimation.adapters.base import SetsResult
+from estimation.doc_sets import listed
+from estimation.environment import run_process
+from estimation.git_history import GitHistory
+from estimation.project import Project
 from tests.support import EXIT_BAD_ARGUMENTS, EXIT_OK, ProjectTestCase
 
 BRIEF = """# Feature Brief: Export
@@ -196,3 +201,62 @@ class FindSetsTest(ProjectTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StubAdapter:
+    """Exposes only the folders it wants listed and a trivial `sets`."""
+
+    name = "stub"
+
+    def __init__(self, *roots):
+        self._roots = roots
+
+    def matches(self, path):
+        return False
+
+    def roots(self):
+        return self._roots
+
+    def sets(self, project, paths):
+        return SetsResult((), ())
+
+
+class AdapterRootListingTest(ProjectTestCase):
+    def listed(self, *roots):
+        project = Project(self.root, run_process)
+        history = GitHistory(project.root, run_process)
+        paths, missing = listed(project, history, [StubAdapter(*roots)])
+        self.assertEqual([], missing)
+        return paths
+
+    def test_adapter_root_in_a_gitignored_folder_is_listed(self):
+        self.commit("base", {".gitignore": ".scratch/\n", "README.md": "x\n"})
+        self.write(".scratch/feat/spec.md", "# Spec\n")
+        self.assertNotIn(".scratch/feat/spec.md", GitHistory(self.root, run_process).files())
+        self.assertIn(".scratch/feat/spec.md", self.listed(".scratch"))
+        self.assertIn("README.md", self.listed(".scratch"))
+
+    def test_adapter_root_in_a_hidden_folder_is_listed_outside_git(self):
+        outside = os.path.join(self.base, "plain")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "a.md"), "w", encoding="utf-8"):
+            pass
+        os.makedirs(os.path.join(outside, ".scratch", "f"))
+        with open(os.path.join(outside, ".scratch", "f", "spec.md"), "w", encoding="utf-8"):
+            pass
+        project = Project(outside, run_process)
+        self.assertFalse(project.in_git)
+        paths, _ = listed(project, None, [StubAdapter(".scratch")])
+        self.assertEqual([".scratch/f/spec.md", "a.md"], sorted(paths))
+
+    def test_listing_never_leaves_the_project_root(self):
+        outside = os.path.join(self.base, "elsewhere")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "secret.md"), "w", encoding="utf-8"):
+            pass
+        self.commit("base", {".gitignore": ".scratch/\n", "a.md": "x\n"})
+        self.write(".scratch/ok.md", "x\n")
+        os.symlink(os.path.join(outside, "secret.md"), self.path(".scratch/link.md"))
+        os.symlink(outside, self.path(".scratch/linked-folder"))
+        paths = self.listed(".scratch", "../elsewhere", "/etc")
+        self.assertEqual([".gitignore", ".scratch/ok.md", "a.md"], sorted(paths))
