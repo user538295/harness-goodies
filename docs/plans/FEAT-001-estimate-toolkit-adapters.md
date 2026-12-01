@@ -277,7 +277,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 2.3 — Profile engine and registry: matching, grouping, units, done rules
 
-- [ ] **File**: [skills/estimate/estimation/adapters/profile_adapter.py](skills/estimate/estimation/adapters/profile_adapter.py), [`skills/estimate/estimation/adapters/__init__.py`](skills/estimate/estimation/adapters/__init__.py) of the package
+- [x] **File**: [skills/estimate/estimation/adapters/profile_adapter.py](skills/estimate/estimation/adapters/profile_adapter.py), [`skills/estimate/estimation/adapters/__init__.py`](skills/estimate/estimation/adapters/__init__.py) of the package
 - **Estimate** · 5.0h
 - **Depends on**: Tasks 2.1, 2.2
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_profile_adapter.py](skills/estimate/tests/test_profile_adapter.py), [skills/estimate/tests/test_adapters.py](skills/estimate/tests/test_adapters.py) (synthetic profiles; the presets arrive in Task 2.5):

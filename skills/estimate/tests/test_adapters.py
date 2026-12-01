@@ -1,16 +1,22 @@
 """The adapter layer: the `harness-goodies` adapter reads a planning document into a `Reading` (units with ids, titles, done flags and
 hours; counts; the hours the document carries) and groups the planning documents of a project into feature sets; the registry
-hands out the adapter of a path; `Project.read_text` reads a stored path."""
+holds the profile adapters before the fallback, hands out the adapter of a path and splits paths between its adapters;
+`Project.read_text` reads a stored path."""
+import json
 import os
+import posixpath
 import unittest
+from dataclasses import dataclass
 
-from estimation.adapters import Registry
+from estimation.adapters import Registry, build_adapters
 from estimation.adapters.base import HoursSource
-from estimation.adapters.harness_goodies import HarnessGoodiesAdapter
+from estimation.adapters.harness_goodies import PLANNING_NAME, HarnessGoodiesAdapter
+from estimation.adapters.profile_adapter import ProfileAdapter
 from estimation.environment import run_process
 from estimation.errors import EstimateError
 from estimation.project import Project
 from tests.support import ProjectTestCase
+from tests.test_profile_adapter import FILES, HEADINGS
 
 PLAN_MAKER = """# Export — Plan
 
@@ -135,6 +141,96 @@ class RegistryTest(unittest.TestCase):
         registry = Registry(HarnessGoodiesAdapter(), (special,))
         self.assertIs(special, registry.adapter_for("special/a.md"))
         self.assertEqual("harness-goodies", registry.adapter_for("docs/a.md").name)
+
+    def test_assign_does_not_need_hashable_adapters(self):
+        @dataclass
+        class Special:  # a dataclass with `eq` is unhashable
+            name: str
+            prefix: str
+
+            def matches(self, path):
+                return path.startswith(self.prefix)
+
+        first, second = Special("first", "a/"), Special("second", "a/")
+        assignment = Registry(HarnessGoodiesAdapter(), (first, second)).assign(["a/x.md", "b/y.md"])
+        self.assertEqual(([(first, ("a/x.md",))], ("b/y.md",)), (list(assignment.served), assignment.rest))
+
+    def test_adapter_for_stops_at_the_first_matching_adapter(self):
+        class Matches:
+            name = "first"
+
+            def matches(self, path):
+                return True
+
+        class MustNotBeAsked:
+            name = "second"
+
+            def matches(self, path):
+                raise AssertionError("asked after a match")
+
+        first = Matches()
+        self.assertIs(first, Registry(HarnessGoodiesAdapter(), (first, MustNotBeAsked())).adapter_for("a.md"))
+
+
+class BuildAdaptersTest(ProjectTestCase):
+    def setUp(self):
+        super().setUp()
+        self.project = Project(self.root, run_process)
+        self.skill = os.path.join(self.base, "skill")
+
+    def presets(self, **profiles):
+        os.makedirs(os.path.join(self.skill, "adapters"))
+        for name, profile in profiles.items():
+            with open(os.path.join(self.skill, "adapters", name + ".json"), "w", encoding="utf-8") as handle:
+                json.dump(profile, handle)
+
+    def test_registry_orders_presets_by_name_then_user_profiles(self):
+        self.presets(zeta=dict(HEADINGS, name="zeta"), alpha=dict(FILES, name="alpha"))
+        registry = build_adapters(self.project, self.skill, [dict(HEADINGS, name="mine")])
+        self.assertEqual(["alpha", "zeta", "mine"], [adapter.name for adapter in registry.profiles])
+        self.assertTrue(all(isinstance(adapter, ProfileAdapter) for adapter in registry.profiles))
+        self.assertEqual(("harness-goodies", ()), (registry.fallback.name, registry.warnings))
+
+    def test_a_user_profile_with_a_preset_name_replaces_it_in_place(self):
+        self.presets(zeta=dict(HEADINGS, name="zeta"), alpha=dict(FILES, name="alpha"))
+        registry = build_adapters(self.project, self.skill, [dict(HEADINGS, name="alpha")])
+        self.assertEqual(["alpha", "zeta"], [adapter.name for adapter in registry.profiles])
+        self.assertEqual(("docs/specs", "docs/plans"), registry.profiles[0].roots())
+
+    def test_a_bad_user_profile_warns_and_the_presets_still_work(self):
+        self.presets(alpha=dict(FILES, name="alpha"))
+        registry = build_adapters(self.project, self.skill, [dict(HEADINGS, name="bad", group={"by": "nowhere", "pattern": "(x)"})])
+        self.assertEqual(["alpha"], [adapter.name for adapter in registry.profiles])
+        self.assertEqual(1, len(registry.warnings))
+        self.assertTrue(registry.warnings[0].startswith("adapters[bad]:"))
+
+    def test_no_preset_folder_and_no_user_profiles_leave_only_the_fallback(self):
+        registry = build_adapters(self.project, self.skill, None)
+        self.assertEqual(((), ()), (registry.profiles, registry.warnings))
+
+    def test_registry_falls_back_to_the_harness_goodies_adapter_for_unmatched_paths(self):
+        self.presets(alpha=dict(FILES, name="alpha"))
+        registry = build_adapters(self.project, self.skill, None)
+        self.assertIs(registry.fallback, registry.adapter_for("docs/a-tasks.md"))
+        self.assertEqual("alpha", registry.adapter_for(".scratch/f/issues/01-a.md").name)
+
+    def test_a_profile_adapter_beats_the_harness_goodies_name_pattern(self):
+        registry = build_adapters(self.project, self.skill, [HEADINGS, FILES])
+        for path, name in (("docs/plans/x-release-plan.md", "plans"), (".scratch/f/issues/03-write-tasks.md", "tickets")):
+            self.assertIsNotNone(PLANNING_NAME.search(posixpath.basename(path)))
+            self.assertEqual(name, registry.adapter_for(path).name)
+
+    def test_path_matched_by_two_profiles_goes_to_the_first_and_is_reported(self):
+        registry = build_adapters(self.project, self.skill, [dict(FILES, name="first"), dict(FILES, name="second"), HEADINGS])
+        shared, plan, spec, other = ".scratch/f/spec.md", "docs/plans/p.md", "docs/specs/s.md", "docs/readme.md"
+        assignment = registry.assign([shared, plan, spec, other])
+        self.assertEqual([("first", (shared,)), ("plans", (plan, spec))],
+                         [(adapter.name, paths) for adapter, paths in assignment.served])
+        self.assertEqual((other,), assignment.rest)
+        self.assertEqual(1, len(assignment.missing))
+        self.assertIn(shared, assignment.missing[0])
+        self.assertIn("first", assignment.missing[0])
+        self.assertIn("second", assignment.missing[0])
 
 
 class ProjectReadTextTest(ProjectTestCase):
