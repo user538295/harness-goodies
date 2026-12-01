@@ -354,7 +354,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 3.2 — `collect` reads through adapters
 
-- [ ] **File**: [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py), [skills/estimate/estimation/progress.py](skills/estimate/estimation/progress.py), [skills/estimate/estimation/adapters/reader.py](skills/estimate/estimation/adapters/reader.py)
+- [x] **File**: [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py), [skills/estimate/estimation/progress.py](skills/estimate/estimation/progress.py), [skills/estimate/estimation/adapters/reader.py](skills/estimate/estimation/adapters/reader.py)
 - **Estimate** · 5.0h
 - **Depends on**: Tasks 2.6, 3.1
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_collect.py](skills/estimate/tests/test_collect.py), [skills/estimate/tests/test_progress.py](skills/estimate/tests/test_progress.py):

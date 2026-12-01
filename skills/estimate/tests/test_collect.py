@@ -700,5 +700,185 @@ class SharedPromptTest(CollectTestCase):
         self.assertIsNone(self.collect(OTHER_BRIEF)["feature"]["sources"]["sessions"][0]["costUsd"])
 
 
+SP_PLAN = "docs/superpowers/plans/2026-12-01-parser.md"
+SP_SPEC = "docs/superpowers/specs/2026-12-01-parser-design.md"
+SP_OTHER_PLAN = "docs/superpowers/plans/2026-12-02-lexer.md"
+SP_LEDGER = ".superpowers/sdd/2026-12-01-parser/"
+TICKETS = ".scratch/parser/issues/"
+MP_SPEC = ".scratch/parser/spec.md"
+MP_TICKETS = tuple(TICKETS + name for name in ("01-tokenizer.md", "02-grammar.md", "03-errors.md", "04-done.md"))
+
+
+class SuperpowersCollectTest(CollectTestCase):
+    """A superpowers feature: units are the plan's task headings, hours come from `plan.taskHours`, delivery from the ledger."""
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.root, ".git", "info", "exclude"), "a", encoding="utf-8") as exclude:
+            exclude.write(".superpowers/\n")
+        self.install("superpowers")
+        self.base_commit = self.commit("superpowers docs", when=at("08:30:00"))
+        self.one = self.commit("task 1", {"src/tokens.py": "x = 1\n"}, when=at("09:00:00"))
+        self.two = self.commit("task 2", {"src/grammar.py": "y = 2\n"}, when=at("09:30:00"))
+
+    def seed_superpowers(self, plan=None, **fields):
+        fields.setdefault("sources", listing(SP_SPEC, SP_PLAN))
+        if plan is not None:
+            fields["plan"] = {"phases": None, "tasks": None, "estimatedHours": None, **plan}
+        self.seed_feature(**fields)
+
+    def ledger(self, *tasks):
+        ranges = {1: (self.base_commit, self.one), 2: (self.one, self.two)}
+        lines = ["# SDD ledger — plan: " + SP_PLAN] + [
+            "Task %d: complete (commits %s..%s, tests: ok)" % (number, ranges[number][0][:7], ranges[number][1][:7]) for number in tasks]
+        self.write(SP_LEDGER + "progress.md", "\n".join(lines) + "\n")
+        self.write(SP_LEDGER + "plan-path", SP_PLAN + "\n")
+
+    def test_superpowers_feature_goes_in_progress_then_delivered_from_ledger_lines(self):
+        self.seed_superpowers()
+        waiting = self.collect(SP_PLAN)
+        self.assertEqual(("estimated", False), (waiting["feature"]["status"], waiting["needsResize"]))
+        self.assertEqual((None, 2, "superpowers"), (waiting["feature"]["plan"]["phases"], waiting["feature"]["plan"]["tasks"],
+                                                    waiting["feature"]["sources"]["adapter"]))
+        self.ledger(1)
+        started = self.collect(SP_PLAN)
+        self.assertEqual(("in-progress", False), (started["feature"]["status"], started["needsResize"]))
+        self.ledger(1, 2)
+        delivered = self.collect(SP_PLAN)
+        self.assertEqual(("delivered", True), (delivered["feature"]["status"], delivered["needsResize"]))
+        self.assertEqual(delivered["feature"], self.feature("X"))
+
+    def test_stored_delivered_status_survives_the_ledger_deletion(self):
+        self.seed_superpowers()
+        self.ledger(1, 2)
+        self.assertEqual("delivered", self.collect(SP_PLAN)["feature"]["status"])
+        shutil.rmtree(self.path(SP_LEDGER))
+        again = self.collect(SP_PLAN)
+        self.assertEqual(("delivered", True), (again["feature"]["status"], again["needsResize"]))
+        self.seed_superpowers(status="delivered", updatedStoryPoints=5)
+        sized = self.collect(SP_PLAN)
+        self.assertEqual(("delivered", False), (sized["feature"]["status"], sized["needsResize"]))
+
+    def test_removed_unit_hours_leave_the_total(self):
+        self.seed_superpowers({"estimatedHours": 9.0, "taskHours": {"tokenizer": 2.0, "grammar": 3.0, "gone": 4.0}})
+        self.assertEqual(5.0, self.collect(SP_PLAN)["feature"]["plan"]["estimatedHours"])
+
+    def test_units_without_hours_are_named_in_missing_and_the_total_is_null(self):
+        self.seed_superpowers({"estimatedHours": 5.0, "taskHours": {"tokenizer": 2.0}})
+        output = self.collect(SP_PLAN)
+        self.assertIsNone(output["feature"]["plan"]["estimatedHours"])
+        self.assertIn("unit grammar has no hours", output["missing"])
+        self.assertNotIn("unit tokenizer has no hours", output["missing"])
+
+    def test_collect_save_collect_gives_one_total(self):
+        self.seed_superpowers()
+        self.assertIsNone(self.collect(SP_PLAN)["feature"]["plan"]["estimatedHours"])
+        saved = self.run_estimate("save", json.dumps({"name": "X", "plan": {"taskHours": {"tokenizer": 2.0, "grammar": 3.0}}}))
+        self.assertEqual(EXIT_OK, saved.code, saved.err)
+        self.assertEqual(5.0, saved.json["plan"]["estimatedHours"])
+        self.assertEqual(5.0, self.collect(SP_PLAN)["feature"]["plan"]["estimatedHours"])
+
+    def test_collect_leaves_estimated_hours_alone_after_the_freeze(self):
+        self.seed_superpowers({"estimatedHours": 7.0, "taskHours": {"tokenizer": 2.0}}, status="in-progress")
+        output = self.collect(SP_PLAN)
+        self.assertEqual(7.0, output["feature"]["plan"]["estimatedHours"])
+        self.assertEqual("in-progress", output["feature"]["status"])
+        self.assertIn("unit grammar has no hours", output["missing"])
+
+    def test_a_spec_shared_by_two_plans_does_not_make_the_owner_ambiguous(self):
+        with open(self.path(SP_PLAN), encoding="utf-8") as handle:
+            self.write(SP_OTHER_PLAN, handle.read().replace("# Parser", "# Lexer"))
+        self.commit("second plan", when=at("09:40:00"))
+        self.seed(document(new_feature("X", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_PLAN)),
+                           new_feature("Y", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_OTHER_PLAN))))
+        self.assertEqual("X", self.collect(SP_PLAN)["feature"]["name"])
+        self.assertEqual("Y", self.collect(SP_OTHER_PLAN)["feature"]["name"])
+
+    def test_a_brief_only_argument_matching_two_features_is_reported_not_guessed(self):
+        self.seed(document(new_feature("X", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_PLAN)),
+                           new_feature("Y", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_OTHER_PLAN))))
+        result = self.run_collect(SP_SPEC)
+        self.assertEqual(EXIT_RUNTIME_ERROR, result.code, result.err)
+        self.assertIn("2 features list " + SP_SPEC, result.err)
+
+    def test_a_brief_only_argument_finds_the_feature_when_exactly_one_lists_it(self):
+        self.seed_superpowers()
+        self.assertEqual("X", self.collect(SP_SPEC)["feature"]["name"])
+
+
+class MattpocockCollectTest(CollectTestCase):
+    """A mattpocock feature: units are the tickets of the folder, delivery needs every ticket closed."""
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.root, ".git", "info", "exclude"), "a", encoding="utf-8") as exclude:
+            exclude.write(".scratch/\n")
+        self.install("mattpocock")
+
+    def seed_tickets(self, *docs, **fields):
+        self.seed_feature(sources=listing(MP_SPEC, *(docs or MP_TICKETS)), **fields)
+
+    def close(self, ticket, status="resolved"):
+        path = self.path(ticket)
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("ready-for-agent", status))
+
+    def test_mattpocock_feature_stays_delivered_only_after_tickets_are_closed(self):
+        self.seed_tickets()
+        started = self.collect(MP_TICKETS[1])
+        self.assertEqual(("in-progress", False, "mattpocock"),
+                         (started["feature"]["status"], started["needsResize"], started["feature"]["sources"]["adapter"]))
+        self.assertEqual((None, 4), (started["feature"]["plan"]["phases"], started["feature"]["plan"]["tasks"]))
+        self.close(MP_TICKETS[1], "closed")
+        delivered = self.collect(MP_TICKETS[1])
+        self.assertEqual(("delivered", True), (delivered["feature"]["status"], delivered["needsResize"]))
+
+    def test_a_feature_with_no_closed_ticket_stays_estimated_and_one_closed_ticket_starts_it(self):
+        for ticket in MP_TICKETS:
+            self.write(ticket, "# Ticket\n\n**Status:** ready-for-agent\n")
+        self.seed_tickets()
+        self.assertEqual("estimated", self.collect(MP_TICKETS[1])["feature"]["status"])
+        self.close(MP_TICKETS[2], "done")
+        self.assertEqual("in-progress", self.collect(MP_TICKETS[1])["feature"]["status"])
+
+    def test_mattpocock_new_ticket_joins_the_feature(self):
+        self.seed_tickets()
+        self.write(TICKETS + "06-docs.md", "# 06: Documentation\n\n**Status:** ready-for-agent\n")
+        feature = self.collect(TICKETS + "06-docs.md")["feature"]
+        self.assertIn(TICKETS + "06-docs.md", feature["sources"]["docs"])
+        self.assertEqual(5, feature["plan"]["tasks"])
+        self.assertEqual(["X"], [item["name"] for item in self.estimation()["features"]])
+
+    def test_collect_finds_the_feature_through_a_sibling_document(self):
+        self.seed_tickets(MP_TICKETS[0])
+        self.assertEqual(1, len(self.feature_files()))
+        output = self.collect(MP_TICKETS[3])
+        self.assertEqual(1, len(self.feature_files()))
+        self.assertEqual("X", output["feature"]["name"])
+        self.assertEqual(sorted((MP_SPEC, *MP_TICKETS)), sorted(output["feature"]["sources"]["docs"]))
+
+    def test_a_ticket_of_a_folder_no_feature_lists_is_reported(self):
+        self.seed_tickets()
+        result = self.run_collect(".scratch/loose/issues/01-standalone.md")
+        self.assertEqual(EXIT_RUNTIME_ERROR, result.code, result.err)
+        self.assertIn("no feature lists .scratch/loose/issues/01-standalone.md", result.err)
+
+    def test_units_without_hours_are_named_in_missing_and_the_total_is_null(self):
+        self.seed_tickets(plan={"phases": None, "tasks": None, "estimatedHours": 9.0})
+        output = self.collect(MP_TICKETS[0])
+        self.assertIsNone(output["feature"]["plan"]["estimatedHours"])
+        self.assertIn("unit 01: tokenizer has no hours", output["missing"])
+
+
+class OwnFormatCollectTest(CollectTestCase):
+    def test_own_format_feature_is_unchanged(self):
+        self.seed_feature(plan={"phases": None, "tasks": None, "estimatedHours": None, "taskHours": {"BE-1": 99.0}})
+        feature = self.collect()["feature"]
+        self.assertEqual({"phases": 1, "tasks": 2, "estimatedHours": 5.0, "taskHours": {"BE-1": 99.0}}, feature["plan"])
+        self.assertEqual({"docs": [BRIEF, PLAN], "files": [], "commits": [self.docs_commit], "sessions": []}, feature["sources"])
+
+
 if __name__ == "__main__":
     unittest.main()

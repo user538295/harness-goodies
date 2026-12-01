@@ -12,15 +12,16 @@ from estimation.doc_sets import doc_sets
 from estimation.doc_stats import doc_stats
 from estimation.errors import ArgumentError, EstimateError
 from estimation.evidence import Evidence, FeatureClaim, feature_commits
-from estimation.features import (DELIVERED, EFFORT_KEY, FILE_KEY, FULL_HASH, ID_KEY, IN_PROGRESS, MATCH_PROMPT, Upsert,
-                                 check_entry_shape, derive_usage, duplicates, files_of, is_number, is_reference, merge_plan,
-                                 scale_element, session_entry, upsert_session)
+from estimation.features import (ADAPTER_KEY, EFFORT_KEY, FILE_KEY, FROZEN_STATUSES, FULL_HASH, ID_KEY, MATCH_PROMPT, TASK_HOURS_KEY,
+                                 Upsert, check_entry_shape, derive_usage, duplicates, files_of, is_number, is_reference, merge_plan,
+                                 plan_total, scale_element, session_entry, upsert_session)
 from estimation.findings import texts
 from estimation.first_day import first_day
 from estimation.git_history import GitHistory
 from estimation.naming import day_of_file
 from estimation.neighbours import pick
 from estimation.placement import place
+from estimation.progress import needs_resize, next_status
 from estimation.related_files import linked_files
 from estimation.report_data import analyse
 from estimation.report_page import render
@@ -219,13 +220,29 @@ class Commands:
                     for name, commits in feature_commits(self._history(), features).found.items()}
         return SessionMatcher(self._session_log(session_log), Evidence(features, authored)).match(authored), []
 
-    def _plan_owner(self, document, stored_plan, given_plan):
-        owners = [feature for feature in document["features"] if stored_plan in feature["sources"]["docs"]]
+    def _plan_owner(self, document, stored_plan, given_plan, reading=None):
+        """The one feature that holds `stored_plan`. For a set read through a profile adapter (`reading`) the feature is the one
+        listing a plan document of the set, so a new ticket joins its feature; a brief never finds a feature by its set, because a
+        brief can be shared by several features, so a brief argument finds the feature only when exactly one lists it."""
+        features = document["features"]
+        owners = []
+        if reading is not None and stored_plan in reading.plan_docs:
+            owners = [feature for feature in features if set(reading.plan_docs).intersection(feature["sources"]["docs"])]
+        owners = owners or [feature for feature in features if stored_plan in feature["sources"]["docs"]]
         if not owners:
             raise EstimateError("no feature lists %s; run /estimate %s first" % (stored_plan, given_plan))
         if len(owners) > 1:
             raise EstimateError("%d features list %s: %s" % (len(owners), stored_plan, files_of(owners)))
         return owners[0]
+
+    def _read_set(self, document, stored, given):
+        """(the feature that holds `stored`, the reading of its set): a document of the harness-goodies format is matched first (its
+        reading fails for an unreadable file), the documents of a profile adapter's set are read first to find their feature."""
+        registry = self.reader.registry
+        if registry.adapter_for(stored) is registry.fallback:
+            return self._plan_owner(document, stored, given), self.reader.read_set(stored)[1]
+        _, reading = self.reader.read_set(stored)
+        return self._plan_owner(document, stored, given, reading), reading
 
     @staticmethod
     def _entries_without_repeats(entries):
@@ -356,46 +373,58 @@ class Commands:
             missing.append(NO_SESSION_OF_FEATURE % feature["name"])
 
     @staticmethod
-    def _set_status(feature, stats):
-        """Moves the feature's status forward from the ticks of its tasks file: `in-progress` with the first ticked task,
-        `delivered` once every task is ticked. It never moves back (a feature with no ticked task keeps the status it has), and
-        counts the document does not give leave it as it is."""
-        if stats["tasks"] is None or stats["completed"] is None:
-            return
-        if stats["completed"] == stats["tasks"]:
-            feature["status"] = DELIVERED
-        elif stats["completed"]:
-            feature["status"] = IN_PROGRESS
+    def _task_count(reading):
+        """The tasks of the set `reading`: its units; null when it has none the document says, and, for the own format, when it has
+        no task at all."""
+        if reading.units is None:
+            return None
+        return len(reading.units) if reading.hours_source is HoursSource.ESTIMATE else len(reading.units) or None
 
-    @staticmethod
-    def _needs_resize(feature, stats):
-        """Whether the feature was just delivered with no size set after delivery: every task ticked, no `updatedStoryPoints`."""
-        known = stats["tasks"] is not None and stats["completed"] is not None
-        return known and stats["completed"] == stats["tasks"] and feature["updatedStoryPoints"] is None
+    def _merge_reading(self, feature, reading, missing):
+        """Takes the plan counts of the set `reading` into the feature. Own-format documents carry their hours: the document's
+        phases, tasks and hours, nothing else. A set read through a profile adapter also gives the feature its documents and its
+        adapter, and, while the feature is `estimated`, a total of the stored `taskHours` over the units it has now (null when a
+        unit lacks hours, which clears the stored total); a unit without hours is named in `missing`. Once work began the
+        stored total is frozen with the size."""
+        plan, units = feature["plan"], reading.units or ()
+        counts = {"phases": reading.phases, "tasks": self._task_count(reading)}
+        missing.extend(reading.missing)
+        if reading.hours_source is HoursSource.DOC:
+            merge_plan(plan, {**counts, "estimatedHours": reading.doc_hours})
+            return
+        merge_plan(plan, counts)
+        sources = feature["sources"]
+        sources["docs"] += [path for path in reading.docs if path not in sources["docs"]]
+        sources[ADAPTER_KEY] = reading.adapter
+        hours = plan.get(TASK_HOURS_KEY, {})
+        missing.extend("unit %s has no hours" % unit.key for unit in units if unit.key not in hours)
+        if feature["status"] not in FROZEN_STATUSES and reading.units is not None:
+            plan["estimatedHours"] = plan_total(hours, [unit.key for unit in units])
 
     def collect(self, doc, harness, session_log=None, session_dir=None, accept=None):
         """Refreshes everything the project knows about the feature listing `doc`: the plan's counts, its related files,
         its commits and their lines (the commits that change its docs, the recorded and `accept`ed ones, each only when no other
-        feature claims it), its status from the ticked tasks, and the sessions that worked on it (every session since the feature
-        began, plus the running one) with their usage. `candidates` are the unclaimed commits that name its id or touch its related
-        files: they count only once a checker accepts them and a later call is given them as `accept`."""
+        feature claims it), its status from the ticked tasks (or, for a set read through a profile adapter, from its done units),
+        and the sessions that worked on it (every session since the feature began, plus the running one) with their usage.
+        `candidates` are the unclaimed commits that name its id or touch its related files: they count only once a checker accepts
+        them and a later call is given them as `accept`."""
         document, warnings = self._load()
-        feature = self._plan_owner(document, self.project.stored(doc), doc)
         accepted = self._accepted_commits(accept)
+        feature, reading = self._read_set(document, self.project.stored(doc), doc)
+        warnings.extend(self.reader.warnings)
         history = self._history()
         missing = []
-        stats = doc_stats(self.reader, self.project.stored(doc))
-        warnings.extend(self.reader.warnings)
-        merge_plan(feature["plan"], stats)
-        missing.extend(stats["missing"])
+        self._merge_reading(feature, reading, missing)
         self._read_docs(feature, doc, history, document)
         since = self._work_start(feature, history)
         evidence, authored, candidates = self._take_commits(document, feature, accepted, history, since, missing, warnings)
         self._own_sessions(feature, evidence, authored, since, harness, session_log, session_dir, missing)
-        self._set_status(feature, stats)
+        profile, tasks = reading.hours_source is HoursSource.ESTIMATE, self._task_count(reading)
+        feature["status"] = next_status(feature["status"], reading.completed, tasks, profile=profile)
         feature[FILE_KEY] = self.store.update(feature)
-        return {"feature": feature, "needsResize": self._needs_resize(feature, stats),
-                "candidates": [_candidate(commit) for commit in candidates], "missing": missing}, warnings
+        return {"feature": feature, "candidates": [_candidate(commit) for commit in candidates], "missing": missing,
+                "needsResize": needs_resize(feature["status"], feature["updatedStoryPoints"], reading.completed, tasks,
+                                            profile=profile)}, warnings
 
     def estimator(self, harness, session_log=None, session_dir=None):
         """Who estimates now (`{"estimator": {"harness", "models"}, "missing"}`): `harness` and the models of the last prompt of
