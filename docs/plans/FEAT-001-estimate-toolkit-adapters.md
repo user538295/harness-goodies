@@ -432,7 +432,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 4.4 — Final verification & documentation update
 
-- [ ] **File**: N/A (agent task)
+- [x] **File**: N/A (agent task)
 - **Estimate** · 3.0h
 - **Depends on**: all prior tasks
 - **Tests (TDD)**: N/A — a verification and documentation task: its checkpoints (the coverage run, the link check and the acceptance criteria below) are the verification, and the behavior it documents is tested first in Tasks 1.1–4.3.

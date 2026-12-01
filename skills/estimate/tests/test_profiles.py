@@ -4,6 +4,7 @@
 import dataclasses
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import tempfile
@@ -284,7 +285,7 @@ class UserProfileCommandsTest(ProjectTestCase):
         self.commit("docs")
 
         def snapshot():
-            return {path: open(self.path(path), "rb").read() for path in paths}
+            return {path: pathlib.Path(self.path(path)).read_bytes() for path in paths}
 
         before = snapshot()
         self.run_estimate("find-sets")
