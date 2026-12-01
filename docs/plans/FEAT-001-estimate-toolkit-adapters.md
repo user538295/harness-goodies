@@ -247,7 +247,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 2.1 — Profile model, loader and user config
 
-- [ ] **File**: [skills/estimate/estimation/adapters/profiles.py](skills/estimate/estimation/adapters/profiles.py), [skills/estimate/estimation.schema.json](skills/estimate/estimation.schema.json), [skills/estimate/estimation/store.py](skills/estimate/estimation/store.py)
+- [x] **File**: [skills/estimate/estimation/adapters/profiles.py](skills/estimate/estimation/adapters/profiles.py), [skills/estimate/estimation.schema.json](skills/estimate/estimation.schema.json), [skills/estimate/estimation/store.py](skills/estimate/estimation/store.py)
 - **Estimate** · 3.0h
 - **Depends on**: Task 1.2
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_profiles.py](skills/estimate/tests/test_profiles.py):

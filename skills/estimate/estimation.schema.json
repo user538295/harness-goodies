@@ -21,6 +21,178 @@
         "sp": { "type": ["number", "null"], "exclusiveMinimum": 0 },
         "hours": { "type": ["number", "null"], "minimum": 0 }
       }
+    },
+    "adapters": {
+      "description": "Profiles that describe a planning toolkit's documents (see FEAT-001); a profile with a preset's name replaces the preset. Read without validation: a bad profile is skipped with a warning.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "docs",
+          "group",
+          "units",
+          "done"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "docs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "glob"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "brief",
+                    "plan"
+                  ]
+                },
+                "glob": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$))"
+                }
+              }
+            }
+          },
+          "group": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "by",
+              "pattern"
+            ],
+            "properties": {
+              "by": {
+                "enum": [
+                  "path",
+                  "header-link"
+                ]
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "format": "regex"
+              }
+            }
+          },
+          "units": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "headings",
+                  "files"
+                ]
+              },
+              "doc": {
+                "enum": [
+                  "brief",
+                  "plan"
+                ]
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "format": "regex"
+              },
+              "exclude_status": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "exclude_pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "format": "regex"
+              }
+            }
+          },
+          "done": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "boxes",
+                  "status",
+                  "ledger"
+                ]
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "ledger": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "glob",
+                  "pattern"
+                ],
+                "properties": {
+                  "glob": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$))"
+                  },
+                  "owner": {
+                    "enum": [
+                      "plan-path"
+                    ]
+                  },
+                  "pattern": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "format": "regex"
+                  }
+                }
+              }
+            }
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pattern"
+            ],
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "format": "regex"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

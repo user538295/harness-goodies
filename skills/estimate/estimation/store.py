@@ -24,6 +24,7 @@ FEATURE_SCHEMA = "feature.schema.json"
 FORMAT_VERSION = 1
 VERSION_KEY = "version"
 SCALE_KEY = "scale"
+ADAPTERS_KEY = "adapters"
 DEFAULT_SCALE = [0, 0.5, 1, 2, 3, 5, 8, 13, 20, 40, 100, 200, 500, 1000]
 VALIDATOR_NAME = "check-jsonschema"
 VALIDATOR_SUCCESS = 0
@@ -117,6 +118,8 @@ class EstimationStore:
                 raise EstimateError("cannot read %s: no scale list" % _shown(SCALE_FILE))
             document[SCALE_KEY] = settings[SCALE_KEY]
             document[ANCHOR_KEY] = settings.get(ANCHOR_KEY)
+            if ADAPTERS_KEY in settings:
+                document[ADAPTERS_KEY] = settings[ADAPTERS_KEY]  # raw: the adapters reader validates it and skips bad profiles
             try:
                 check(document[ANCHOR_KEY], document[SCALE_KEY])
             except EstimateError as error:
