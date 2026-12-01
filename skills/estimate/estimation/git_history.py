@@ -23,6 +23,9 @@ NUMSTAT_FIELDS = 3
 RENAME_ARROW = " => "
 BRACED_RENAME = re.compile(r"\{([^{}]*) => ([^{}]*)\}")  # numstat's `dir/{old => new}/file`
 GIT_ARGUMENTS_PER_CALL = 500  # paths or hashes given to one git call
+DEFAULT_BRANCH_NAMES = ("main", "master")
+BRANCH_CANDIDATE_LIMIT = 200  # the newest branch commits that become candidates
+ORIGIN_HEAD = "refs/remotes/origin/HEAD"
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,12 @@ def _file_changes(numstat):
 def _chunks(values):
     """`values` in lists of at most GIT_ARGUMENTS_PER_CALL, so one git call never gets more arguments than the system allows."""
     return [values[start:start + GIT_ARGUMENTS_PER_CALL] for start in range(0, len(values), GIT_ARGUMENTS_PER_CALL)]
+
+
+def _kept_counts(files):
+    """Summed (added, removed) of the FileChanges without committed dependency files, as `commits()` counts them."""
+    kept = [change for change in files if kind_of(change.path) != VENDORED]
+    return sum(change.added for change in kept), sum(change.removed for change in kept)
 
 
 def _record_paths(record):
@@ -200,16 +209,50 @@ class GitHistory:
     def changes(self, hashes):
         """{hash: CommitChanges} of the given commits that the repository holds (git's default rename detection, so the per-file
         sum without dependency files equals `commits()`' counts); merge commits have no files."""
-        if not hashes:
-            return {}
-        output = self._git("log", "--no-walk=unsorted", "--ignore-missing", "--numstat", CHANGES_FORMAT, "--end-of-options",
-                           *hashes)
         changes = {}
-        for record in output.split(RECORD_MARK)[1:]:
-            commit_hash, authored_at, subject, numstat = record.split(FIELD_MARK, NUMSTAT_FIELDS)
-            changes[commit_hash] = CommitChanges(commit_hash, datetime.fromisoformat(authored_at), subject,
-                                                 _file_changes(numstat))
+        for chunk in _chunks(list(hashes)):
+            output = self._git("log", "--no-walk=unsorted", "--ignore-missing", "--numstat", CHANGES_FORMAT, "--end-of-options",
+                               *chunk)
+            for record in output.split(RECORD_MARK)[1:]:
+                commit_hash, authored_at, subject, numstat = record.split(FIELD_MARK, NUMSTAT_FIELDS)
+                changes[commit_hash] = CommitChanges(commit_hash, datetime.fromisoformat(authored_at), subject,
+                                                     _file_changes(numstat))
         return changes
+
+    def records(self, hashes):
+        """The Commits (message: the subject) of the given commits that the repository holds, whether or not HEAD reaches them,
+        oldest author time first; lines are counted as `commits()` counts them."""
+        return sorted((Commit(change.hash, change.authored_at, change.subject, *_kept_counts(change.files))
+                       for change in self.changes(hashes).values()), key=lambda commit: commit.authored_at)
+
+    def default_branch(self):
+        """(ref, name) of the default branch: the `refs/remotes/origin/HEAD` target, else the first of DEFAULT_BRANCH_NAMES that
+        exists locally; None when there is none. `name` is the branch's own name, without the remote."""
+        target = self.run(["git", "symbolic-ref", "-q", ORIGIN_HEAD], self.root)
+        ref = target.stdout.strip() if target.code == GIT_SUCCESS else ""
+        if ref and self.run(["git", "rev-parse", "-q", "--verify", "--end-of-options", ref], self.root).code == GIT_SUCCESS:
+            return ref, ref.split("/", 3)[-1]
+        for name in DEFAULT_BRANCH_NAMES:
+            ref = "refs/heads/" + name
+            if self.run(["git", "rev-parse", "-q", "--verify", "--end-of-options", ref], self.root).code == GIT_SUCCESS:
+                return ref, name
+        return None
+
+    def branch_commits(self, since):
+        """The newest BRANCH_CANDIDATE_LIMIT commits reachable from HEAD and not from the default branch that were authored at or
+        after `since`, oldest first. Empty when HEAD is the default branch (its symbolic name equals the default branch's name, so
+        unpushed commits on a local `main` are no branch work; a detached HEAD is off it) or no default branch resolves."""
+        default = self.default_branch()
+        if default is None or not self._has_commits():
+            return []
+        ref, name = default
+        head = self.run(["git", "symbolic-ref", "-q", "--short", "HEAD"], self.root)
+        if head.code == GIT_SUCCESS and head.stdout.strip() == name:
+            return []
+        lines = self._git("log", AUTHORED_FORMAT, "--end-of-options", "HEAD", "^" + ref).splitlines()  # newest first
+        wanted = [commit_hash for commit_hash, moment in (line.split(FIELD_MARK) for line in lines)
+                  if datetime.fromisoformat(moment) >= since]
+        return self.records(wanted[:BRANCH_CANDIDATE_LIMIT])
 
     def added_at(self, path):
         """The author time of the commit reachable from HEAD that first added `path` (root-relative), following its renames;

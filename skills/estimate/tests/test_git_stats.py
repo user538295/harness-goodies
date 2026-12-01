@@ -9,6 +9,10 @@ import os
 import shutil
 import tempfile
 import unittest
+from datetime import datetime, timezone
+from unittest import mock
+
+from estimation import git_history
 
 from tests.support import EXIT_BAD_ARGUMENTS, EXIT_OK, EXIT_RUNTIME_ERROR, ProjectTestCase, git
 
@@ -142,12 +146,9 @@ class GitStatsTest(ProjectTestCase):
         stats = self.stats(feature(docs=["docs/x-brief.md"], feature_id="X-1"))["X"]
         self.assertEqual((0, []), (stats["count"], stats["candidates"]))
 
-    def test_a_given_hash_that_is_no_commit_reachable_from_head_is_a_bad_argument_naming_it_and_the_feature(self):
+    def test_a_given_hash_that_is_no_commit_head_reaches_or_a_ref_holds_is_a_bad_argument_naming_it_and_the_feature(self):
         main = self.commit("start")
-        git(self.root, "checkout", "-q", "-b", "side")
-        side = self.commit("X-1 on a side branch")
-        git(self.root, "checkout", "-q", "main")
-        for given in (UNKNOWN_HASH, side, main[:SHORT_HASH]):
+        for given in (UNKNOWN_HASH, main[:SHORT_HASH]):
             result = self.run_estimate("git-stats", json.dumps({"features": [feature(feature_id="X-1", commits=[main, given])]}))
             self.assert_error(result, EXIT_BAD_ARGUMENTS, "'%s' of 'X'" % given)
 
@@ -175,6 +176,116 @@ class GitStatsTest(ProjectTestCase):
         self.addCleanup(shutil.rmtree, folder)
         result = self.run_estimate("git-stats", json.dumps({"features": [feature(docs=["docs/x-brief.md"])]}), cwd=folder)
         self.assert_error(result, EXIT_RUNTIME_ERROR, "git")
+
+
+SP_PLAN = "docs/superpowers/plans/2026-12-01-parser.md"
+SP_SPEC = "docs/superpowers/specs/2026-12-01-parser-design.md"
+
+
+class HeldCommitsTest(ProjectTestCase):
+    """Commits a ref holds that HEAD does not reach, the ledger's commits, and the branch commits of `GitHistory`."""
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.root, ".git", "info", "exclude"), "a", encoding="utf-8") as exclude:
+            exclude.write(".superpowers/\n")
+        self.install("superpowers")
+        self.base_commit = self.commit("superpowers docs")
+        git(self.root, "checkout", "-q", "-b", "side")
+        self.side = self.commit("work on a side branch", {"src/side.py": "a\nb\n"})
+        git(self.root, "checkout", "-q", "main")
+
+    def stats(self, *features):
+        result = self.run_estimate("git-stats", json.dumps({"features": list(features)}))
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        return {entry["name"]: entry for entry in result.json["features"]}, result
+
+    def write_ledger(self, base, head):
+        folder = ".superpowers/sdd/2026-12-01-parser/"
+        self.write(folder + "progress.md", "# SDD ledger — plan: %s\nTask 1: complete (commits %s..%s, tests: ok)\n" % (SP_PLAN, base[:7], head[:7]))
+        self.write(folder + "plan-path", SP_PLAN + "\n")
+
+    def test_held_commits_appear_in_found_lines_authored_times_and_candidates(self):
+        git(self.root, "branch", "-m", "side", "kept")
+        stats, _ = self.stats(feature("X", ["docs/x-brief.md"], commits=[self.side]))
+        self.assertEqual(([self.side], 2, 0), (stats["X"]["commits"], stats["X"]["linesAdded"], stats["X"]["linesRemoved"]))
+
+    def test_commit_held_only_by_a_remote_tracking_ref_is_kept(self):
+        git(self.root, "update-ref", "refs/remotes/origin/side", self.side)
+        git(self.root, "branch", "-D", "side")
+        stats, _ = self.stats(feature("X", ["docs/x-brief.md"], commits=[self.side]))
+        self.assertEqual([self.side], stats["X"]["commits"])
+
+    def test_a_given_hash_no_ref_holds_is_still_a_bad_argument(self):
+        git(self.root, "branch", "-D", "side")
+        result = self.run_estimate("git-stats", json.dumps({"features": [feature("X", ["docs/x-brief.md"], commits=[self.side])]}))
+        self.assertEqual(EXIT_BAD_ARGUMENTS, result.code)
+
+    def test_git_stats_takes_ledger_commits_but_no_files_and_no_branch_flood(self):
+        self.write_ledger(self.base_commit, self.side)
+        stats, _ = self.stats(feature("X", [SP_SPEC, SP_PLAN]))
+        self.assertEqual([self.base_commit, self.side], stats["X"]["commits"])
+        self.assertEqual([], stats["X"]["candidates"])
+
+    def test_git_stats_drops_and_names_unreachable_ledger_hashes_instead_of_raising(self):
+        self.write_ledger(self.base_commit, self.side)
+        git(self.root, "branch", "-D", "side")
+        stats, result = self.stats(feature("X", [SP_SPEC, SP_PLAN]))
+        self.assertEqual([self.base_commit], stats["X"]["commits"])
+        self.assertIn("X: 1 recorded commits are no longer in git and were dropped: %s" % self.side[:SHORT_HASH], result.err)
+
+    def test_own_format_collect_and_git_stats_are_unchanged(self):
+        doc = self.commit("docs", {"docs/x-brief.md": "x\n"})
+        stats, result = self.stats(feature("X", ["docs/x-brief.md"]))
+        self.assertEqual([doc], stats["X"]["commits"])
+        self.assertEqual("", result.err)
+
+
+class BranchCommitsTest(ProjectTestCase):
+    def history(self):
+        from estimation.environment import run_process
+        from estimation.git_history import GitHistory
+        return GitHistory(self.root, run_process)
+
+    def setUp(self):
+        super().setUp()
+        self.commit("base", when="2026-10-01T08:00:00+00:00")
+
+    def test_commits_off_the_default_branch_since_a_moment_are_listed_oldest_first(self):
+        git(self.root, "checkout", "-q", "-b", "work")
+        early = self.commit("early", when="2026-09-01T08:00:00+00:00")
+        one = self.commit("one", when="2026-10-02T08:00:00+00:00")
+        two = self.commit("two", when="2026-10-03T08:00:00+00:00")
+        since = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.assertEqual([one, two], [commit.hash for commit in self.history().branch_commits(since)])
+        self.assertNotIn(early, [commit.hash for commit in self.history().branch_commits(since)])
+
+    def test_candidate_limit_keeps_the_newest(self):
+        git(self.root, "checkout", "-q", "-b", "work")
+        self.commit("one", when="2026-10-02T08:00:00+00:00")
+        two = self.commit("two", when="2026-10-03T08:00:00+00:00")
+        three = self.commit("three", when="2026-10-04T08:00:00+00:00")
+        with mock.patch.object(git_history, "BRANCH_CANDIDATE_LIMIT", 2):
+            found = self.history().branch_commits(datetime(2026, 10, 1, tzinfo=timezone.utc))
+        self.assertEqual([two, three], [commit.hash for commit in found])
+
+    def test_unpushed_commits_on_the_default_branch_are_not_candidates(self):
+        git(self.root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(self.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.commit("unpushed", when="2026-10-02T08:00:00+00:00")
+        self.assertEqual([], self.history().branch_commits(datetime(2026, 10, 1, tzinfo=timezone.utc)))
+
+    def test_a_detached_head_is_off_the_default_branch(self):
+        git(self.root, "checkout", "-q", "--detach")
+        made = self.commit("detached", when="2026-10-02T08:00:00+00:00")
+        found = self.history().branch_commits(datetime(2026, 10, 1, tzinfo=timezone.utc))
+        self.assertEqual([made], [commit.hash for commit in found])
+
+    def test_no_default_branch_lists_nothing(self):
+        git(self.root, "branch", "-m", "trunk")
+        self.commit("more", when="2026-10-02T08:00:00+00:00")
+        self.assertIsNone(self.history().default_branch())
+        self.assertEqual([], self.history().branch_commits(datetime(2026, 10, 1, tzinfo=timezone.utc)))
 
 
 if __name__ == "__main__":

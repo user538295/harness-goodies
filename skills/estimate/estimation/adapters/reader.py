@@ -41,3 +41,12 @@ class AdapterReader:
             return adapter.name, adapter.read(self.project, self.history, (path,))
         reading = adapter.read(self.project, self.history, found.docs)
         return adapter.name, dataclasses.replace(reading, missing=found.missing + reading.missing)
+
+    def profile_reading(self, docs):
+        """The Reading of the set of the first of the stored paths `docs` that a profile adapter serves; None when none is (the
+        harness-goodies format carries its own hours and records)."""
+        registry = self.registry
+        for doc in docs:
+            if registry.adapter_for(doc) is not registry.fallback:
+                return self.read_set(doc)[1]
+        return None

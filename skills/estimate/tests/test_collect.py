@@ -13,7 +13,7 @@ import sys
 import unittest
 
 from estimation.features import derive_usage
-from tests.support import (SKILL_DIR, EXIT_BAD_ARGUMENTS, EXIT_OK, EXIT_RUNTIME_ERROR, FEATURES_PATH, ProjectTestCase, agent_row, document,
+from tests.support import (SKILL_DIR, EXIT_BAD_ARGUMENTS, EXIT_OK, EXIT_RUNTIME_ERROR, FEATURES_PATH, ProjectTestCase, agent_row, document, git,
                            list_entry, listed_with_rows, new_feature, prompt_row, tokens_of, usage_payload)
 
 HARNESSES = ("claude", "codex", "cursor", "omp", "opencode")
@@ -709,8 +709,8 @@ MP_SPEC = ".scratch/parser/spec.md"
 MP_TICKETS = tuple(TICKETS + name for name in ("01-tokenizer.md", "02-grammar.md", "03-errors.md", "04-done.md"))
 
 
-class SuperpowersCollectTest(CollectTestCase):
-    """A superpowers feature: units are the plan's task headings, hours come from `plan.taskHours`, delivery from the ledger."""
+class SuperpowersTestCase(CollectTestCase):
+    """A project with a superpowers plan, its spec and two task commits on `main`."""
 
     def setUp(self):
         super().setUp()
@@ -733,6 +733,39 @@ class SuperpowersCollectTest(CollectTestCase):
             "Task %d: complete (commits %s..%s, tests: ok)" % (number, ranges[number][0][:7], ranges[number][1][:7]) for number in tasks]
         self.write(SP_LEDGER + "progress.md", "\n".join(lines) + "\n")
         self.write(SP_LEDGER + "plan-path", SP_PLAN + "\n")
+
+    def ledger_at(self, root, *lines):
+        """A ledger of the plan in the worktree at `root`, with the given task lines."""
+        folder = os.path.join(root, *SP_LEDGER.split("/"))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "progress.md"), "w", encoding="utf-8") as handle:
+            handle.write("\n".join(["# SDD ledger — plan: " + SP_PLAN, *lines]) + "\n")
+        with open(os.path.join(folder, "plan-path"), "w", encoding="utf-8") as handle:
+            handle.write(SP_PLAN + "\n")
+
+    def task_line(self, number, base, head):
+        return "Task %d: complete (commits %s..%s, tests: ok)" % (number, base[:7], head[:7])
+
+    def branch_commit(self, message, files, when, root=None):
+        """Commits `files` ({relative: text}) in the checkout at `root` (the project by default); returns the full hash."""
+        root = root or self.root
+        for relative, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(root, relative)), exist_ok=True)
+            with open(os.path.join(root, relative), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        environment = dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+        git(root, "add", "-A", env=environment)
+        git(root, "commit", "-q", "-m", message, env=environment)
+        return git(root, "rev-parse", "HEAD").strip()
+
+    def worktree(self, branch="feature"):
+        folder = os.path.join(self.base, "wt-" + branch)
+        git(self.root, "worktree", "add", "-q", folder, "-b", branch)
+        return folder
+
+
+class SuperpowersCollectTest(SuperpowersTestCase):
+    """A superpowers feature: units are the plan's task headings, hours come from `plan.taskHours`, delivery from the ledger."""
 
     def test_superpowers_feature_goes_in_progress_then_delivered_from_ledger_lines(self):
         self.seed_superpowers()
@@ -878,6 +911,111 @@ class OwnFormatCollectTest(CollectTestCase):
         feature = self.collect()["feature"]
         self.assertEqual({"phases": 1, "tasks": 2, "estimatedHours": 5.0, "taskHours": {"BE-1": 99.0}}, feature["plan"])
         self.assertEqual({"docs": [BRIEF, PLAN], "files": [], "commits": [self.docs_commit], "sessions": []}, feature["sources"])
+
+
+class SuperpowersEvidenceTest(SuperpowersTestCase):
+    """Commits from the ledger, the plan's `Files:` lists and the branch the work is on."""
+
+    def hashes(self, output):
+        return [item["hash"] for item in output["candidates"]]
+
+    def test_ledger_commits_are_claimed_and_stay_after_ledger_deleted(self):
+        self.seed_superpowers()
+        self.ledger(1, 2)
+        feature = self.collect(SP_PLAN)["feature"]
+        self.assertEqual([self.base_commit, self.one, self.two], feature["sources"]["commits"])
+        self.assertEqual(3, feature["git"]["commits"])
+        shutil.rmtree(self.path(SP_LEDGER))
+        again = self.collect(SP_PLAN)["feature"]
+        self.assertEqual([self.base_commit, self.one, self.two], again["sources"]["commits"])
+
+    def test_unmerged_worktree_branch_commits_are_kept_when_collecting_from_the_main_checkout(self):
+        self.seed_superpowers()
+        folder = self.worktree()
+        made = self.branch_commit("task 3 on the branch", {"src/more.py": "a\nb\nc\n"}, at("10:00:00"), folder)
+        self.ledger_at(folder, self.task_line(1, self.two, made))
+        feature = self.collect(SP_PLAN)["feature"]
+        self.assertIn(made, feature["sources"]["commits"])
+        self.assertEqual(2, feature["git"]["commits"])  # the docs commit and the branch commit, which HEAD does not reach
+        shutil.rmtree(os.path.join(folder, ".superpowers"))
+        again = self.collect(SP_PLAN)["feature"]
+        self.assertIn(made, again["sources"]["commits"])
+
+    def test_ledger_commits_of_a_squash_merged_deleted_branch_are_dropped_and_named_in_missing(self):
+        self.seed_superpowers()
+        folder = self.worktree()
+        made = self.branch_commit("task 3 on the branch", {"src/more.py": "a\n"}, at("10:00:00"), folder)
+        self.ledger_at(folder, self.task_line(1, self.two, made))
+        self.assertIn(made, self.collect(SP_PLAN)["feature"]["sources"]["commits"])
+        git(self.root, "worktree", "remove", "--force", folder)
+        git(self.root, "branch", "-D", "feature")
+        output = self.collect(SP_PLAN)
+        self.assertNotIn(made, output["feature"]["sources"]["commits"])
+        self.assertTrue(any("no longer in git" in line and made[:8] in line for line in output["missing"]), output["missing"])
+
+    def test_final_review_commits_after_the_last_range_are_candidates(self):
+        self.seed_superpowers()
+        self.ledger(1)
+        output = self.collect(SP_PLAN)
+        self.assertNotIn(self.two, output["feature"]["sources"]["commits"])
+        self.assertIn(self.two, self.hashes(output))
+
+    def test_plan_files_become_related_files_and_candidates(self):
+        self.seed_superpowers()
+        output = self.collect(SP_PLAN)
+        self.assertEqual(["src/grammar.py", "src/tokens.py"], sorted(output["feature"]["sources"]["files"]))
+        self.assertEqual([self.one, self.two], self.hashes(output))
+        accepted = self.collect(SP_PLAN, "--accept", self.one)
+        self.assertEqual([self.two], self.hashes(accepted))
+        self.assertIn(self.one, accepted["feature"]["sources"]["commits"])
+
+    def test_branch_commits_are_candidates_until_claimed(self):
+        self.seed_superpowers()
+        git(self.root, "checkout", "-q", "-b", "work")
+        made = self.branch_commit("start on a branch", {"notes/idea.txt": "x\n"}, at("11:00:00"))
+        output = self.collect(SP_PLAN)
+        self.assertIn(made, self.hashes(output))
+        self.assertNotIn(made, output["feature"]["sources"]["commits"])
+        accepted = self.collect(SP_PLAN, "--accept", made)
+        self.assertNotIn(made, self.hashes(accepted))
+        self.assertIn(made, accepted["feature"]["sources"]["commits"])
+        self.assertEqual("in-progress", accepted["feature"]["status"])
+
+    def test_commits_on_the_default_branch_are_not_branch_candidates(self):
+        self.seed_superpowers()
+        other = self.commit("unrelated work", {"notes/idea.txt": "x\n"}, when=at("11:00:00"))
+        self.assertNotIn(other, self.hashes(self.collect(SP_PLAN)))
+
+    def test_head_on_the_default_branch_gives_no_branch_candidates(self):
+        self.seed_superpowers()
+        git(self.root, "update-ref", "refs/remotes/origin/main", self.base_commit)
+        git(self.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        other = self.commit("unpushed work", {"notes/idea.txt": "x\n"}, when=at("11:00:00"))
+        output = self.collect(SP_PLAN)
+        self.assertNotIn(other, self.hashes(output))
+        self.assertNotIn("no default branch: branch commits are not candidates", output["missing"])
+
+    def test_no_default_branch_is_reported(self):
+        self.seed_superpowers()
+        git(self.root, "branch", "-m", "trunk")
+        output = self.collect(SP_PLAN)
+        self.assertIn("no default branch: branch commits are not candidates", output["missing"])
+
+    def test_branch_candidates_only_for_estimate_hours_features_and_only_in_collect(self):
+        self.seed_feature(sources=listing(BRIEF, PLAN))
+        git(self.root, "checkout", "-q", "-b", "work")
+        made = self.branch_commit("work on a branch", {"notes/idea.txt": "x\n"}, at("11:00:00"))
+        self.assertNotIn(made, self.hashes(self.collect(PLAN)))
+        claims = {"features": [{"name": "X", "id": None, "docs": [SP_SPEC, SP_PLAN], "taskIds": []}]}
+        result = self.run_estimate("git-stats", json.dumps(claims))
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        self.assertEqual([], result.json["features"][0]["candidates"])
+
+    def test_a_claimed_commit_outside_the_documents_starts_the_feature_planning_commits_do_not(self):
+        self.seed_superpowers()
+        self.assertEqual("estimated", self.collect(SP_PLAN)["feature"]["status"])
+        started = self.collect(SP_PLAN, "--accept", self.one)["feature"]
+        self.assertEqual("in-progress", started["status"])
 
 
 if __name__ == "__main__":

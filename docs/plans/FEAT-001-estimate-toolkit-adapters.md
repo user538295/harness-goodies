@@ -369,7 +369,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 3.3 — Commit and file evidence from adapters
 
-- [ ] **File**: [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py), [skills/estimate/estimation/evidence.py](skills/estimate/estimation/evidence.py), [skills/estimate/estimation/git_history.py](skills/estimate/estimation/git_history.py), [skills/estimate/estimation/progress.py](skills/estimate/estimation/progress.py), [skills/estimate/estimation/adapters/reader.py](skills/estimate/estimation/adapters/reader.py)
+- [x] **File**: [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py), [skills/estimate/estimation/evidence.py](skills/estimate/estimation/evidence.py), [skills/estimate/estimation/git_history.py](skills/estimate/estimation/git_history.py), [skills/estimate/estimation/progress.py](skills/estimate/estimation/progress.py), [skills/estimate/estimation/adapters/reader.py](skills/estimate/estimation/adapters/reader.py)
 - **Estimate** · 5.0h
 - **Depends on**: Task 3.2
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_collect.py](skills/estimate/tests/test_collect.py), [skills/estimate/tests/test_git_stats.py](skills/estimate/tests/test_git_stats.py), [skills/estimate/tests/test_progress.py](skills/estimate/tests/test_progress.py):

@@ -34,6 +34,7 @@ WRITES = "writes %s"
 REASON_SEPARATOR = "; "
 FOLLOWS_PROMPT = "follows prompt %d"
 BEFORE_PROMPT = "before prompt %d"
+NO_DEFAULT_BRANCH = "no default branch: branch commits are not candidates"
 UNREACHABLE_COMMIT = "commit '%s' of '%s' is not a full hash of a commit reachable from HEAD"
 
 
@@ -41,7 +42,10 @@ UNREACHABLE_COMMIT = "commit '%s' of '%s' is not a full hash of a commit reachab
 class FeatureClaim:
     """One feature as the evidence rule sees it; docs in their stored form, `feature_id` its own id (None without one), `commits`
     the full hashes a checker accepted for it, `files` its related files (stored form, none of them a doc) and `files_since` the
-    moment from which commits touching them are candidates (None: none are)."""
+    moment from which commits touching them are candidates (None: none are). `ledger` holds the full hashes an adapter's own records
+    name (a hash git no longer holds is dropped, never an error), `window` the commits an adapter proposes as candidates, and
+    `branch_since` (None: no branch candidates) the moment from which the commits of the current branch, off the default branch,
+    are candidates."""
     name: str
     docs: tuple
     task_ids: tuple
@@ -49,20 +53,25 @@ class FeatureClaim:
     commits: tuple = ()
     files: tuple = ()
     files_since: Optional[datetime] = None
+    ledger: tuple = ()
+    window: tuple = ()
+    branch_since: Optional[datetime] = None
 
 
 @dataclass(frozen=True)
 class FeatureCommits:
     """`found`: {feature name: its commits, oldest first} in the order of the features; `shared`: the commits that more than one
     feature claims, oldest first, which count for none of them; `candidates`: {feature name: the unclaimed commits naming its id
-    or, since its `files_since`, touching one of its related files, oldest first} in the order of the features; `dropped`:
-    {feature name: the given hashes git no longer holds} (only with `drop_unreachable`); `shared_by`: {feature name: the `shared`
-    commits it claims}."""
+    or, since its `files_since`, touching one of its related files, or proposed by its adapter (`window`, the current branch),
+    oldest first} in the order of the features; `dropped`: {feature name: the given hashes git no longer holds (only with
+    `drop_unreachable`) and the adapter's hashes it no longer holds (always)}; `shared_by`: {feature name: the `shared`
+    commits it claims}; `notes`: what a feature asked for that could not be answered (no default branch)."""
     found: dict
     shared: list
     candidates: dict
     dropped: dict
     shared_by: dict
+    notes: tuple = ()
 
 
 def _sole_owners(claims):
@@ -74,24 +83,41 @@ def _sole_owners(claims):
     return {value: name for value, name in owners.items() if name is not None}
 
 
-def _given(feature, reachable, drop_unreachable):
-    """(the hashes `feature` was given that count, the ones dropped): one that is not a commit reachable from HEAD is a bad
-    argument, or with `drop_unreachable` dropped."""
-    kept = [commit_hash for commit_hash in feature.commits if commit_hash in reachable]
-    dropped = [commit_hash for commit_hash in feature.commits if commit_hash not in reachable]
+def _given(feature, counted, drop_unreachable):
+    """(the hashes `feature` was given or its adapter's records name that count, the ones dropped): a given hash that is not a
+    commit `counted` (reachable from HEAD or held by a worktree or branch) is a bad argument, or with `drop_unreachable` dropped; an
+    adapter's hash never is a bad argument."""
+    kept = [commit_hash for commit_hash in feature.commits if commit_hash in counted]
+    dropped = [commit_hash for commit_hash in feature.commits if commit_hash not in counted]
     if dropped and not drop_unreachable:
         raise ArgumentError(UNREACHABLE_COMMIT % (dropped[0], feature.name))
+    recorded = [commit_hash for commit_hash in feature.ledger if commit_hash not in feature.commits]
+    kept += [commit_hash for commit_hash in recorded if commit_hash in counted]
+    dropped += [commit_hash for commit_hash in recorded if commit_hash not in counted]
     return set(kept), dropped
 
 
-def _candidates(commits, feature, claimed, history):
-    """The commits that are not `claimed` and either name `feature`'s own id in their message (the boundary rule, any case) or,
-    since its `files_since`, touch one of its related files."""
+def _candidates(commits, feature, claimed, history, branch):
+    """The commits that are not `claimed` and either name `feature`'s own id in their message (the boundary rule, any case), are in
+    its adapter's `window` or on its `branch` (hashes), or, since its `files_since`, touch one of its related files."""
     names_id = finder([feature.feature_id], ignore_case=True) if feature.feature_id is not None else None
     touching = history.touching(feature.files) if feature.files and feature.files_since is not None else set()
+    proposed = set(feature.window) | branch
     return [commit for commit in commits if commit.hash not in claimed
-            and (names_id is not None and names_id(commit.message)
+            and (names_id is not None and names_id(commit.message) or commit.hash in proposed
                  or commit.hash in touching and commit.authored_at >= feature.files_since)]
+
+
+def _held(history, commits, features):
+    """(commits plus the Commit records of the hashes `features` name that HEAD does not reach but a worktree HEAD, a local branch or
+    a remote-tracking ref holds, by author time; the hashes that now count)."""
+    reachable = {commit.hash for commit in commits}
+    named = {commit_hash for feature in features for commit_hash in (*feature.commits, *feature.ledger, *feature.window)}
+    outside = sorted(named - reachable)
+    held = history.held(outside) if outside else set()
+    if not held:
+        return commits, reachable
+    return sorted([*commits, *history.records(sorted(held))], key=lambda commit: commit.authored_at), reachable | held
 
 
 def feature_commits(history, features, drop_unreachable=False, follow=None):
@@ -100,12 +126,13 @@ def feature_commits(history, features, drop_unreachable=False, follow=None):
     naming its id or touching its related files. With `follow` (a feature's name) only that feature's docs are followed through
     git's history, which costs one git call per doc; every other feature claims the commits it was given and those of the followed
     feature (followed or given) that change one of its docs (judged by the paths git lists for them, so a commit that changed its
-    doc only under an older path is missed)."""
-    commits = history.commits()
-    reachable = {commit.hash for commit in commits}
+    doc only under an older path is missed). A hash a feature was given or its adapter names counts when HEAD reaches it or a worktree
+    HEAD, local branch or remote-tracking ref holds it (its record is loaded, so it has lines and an author time); a feature with
+    `branch_since` also gets the commits of the current branch off the default branch as candidates."""
+    commits, counted = _held(history, history.commits(), features)
     given, dropped = {}, {}
     for feature in features:
-        given[feature.name], dropped[feature.name] = _given(feature, reachable, drop_unreachable)
+        given[feature.name], dropped[feature.name] = _given(feature, counted, drop_unreachable)
     followed = {}
     for feature in features:
         followed[feature.name] = set()
@@ -124,12 +151,22 @@ def feature_commits(history, features, drop_unreachable=False, follow=None):
     owners = _sole_owners(claims)
     claimed = {commit_hash for hashes in claims.values() for commit_hash in hashes}
     shared = [commit for commit in commits if commit.hash in claimed and commit.hash not in owners]
+    branch, notes = {}, []
+    for feature in features:
+        branch[feature.name] = set()
+        if feature.branch_since is not None:
+            if history.default_branch() is None:
+                notes.append(NO_DEFAULT_BRANCH)
+            else:
+                branch[feature.name] = {commit.hash for commit in history.branch_commits(feature.branch_since)}
     return FeatureCommits({feature.name: [commit for commit in commits if owners.get(commit.hash) == feature.name]
                            for feature in features},
                           shared,
-                          {feature.name: _candidates(commits, feature, claimed, history) for feature in features},
+                          {feature.name: _candidates(commits, feature, claimed, history, branch[feature.name])
+                           for feature in features},
                           {name: hashes for name, hashes in dropped.items() if hashes},
-                          {feature.name: [commit for commit in shared if commit.hash in held[feature.name]] for feature in features})
+                          {feature.name: [commit for commit in shared if commit.hash in held[feature.name]] for feature in features},
+                          tuple(notes))
 
 
 def _attribute_segment(prompt_evidence, offset):

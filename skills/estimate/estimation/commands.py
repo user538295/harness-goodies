@@ -1,5 +1,6 @@
 """The C3 commands. Each returns (payload printed as JSON on stdout, warnings printed as `estimate:` lines on stderr); every command
 that reads the estimate files also warns about each name, id and doc that several feature files hold."""
+import dataclasses
 import json
 import math
 import os
@@ -12,7 +13,7 @@ from estimation.doc_sets import doc_sets
 from estimation.doc_stats import doc_stats
 from estimation.errors import ArgumentError, EstimateError
 from estimation.evidence import Evidence, FeatureClaim, feature_commits
-from estimation.features import (ADAPTER_KEY, EFFORT_KEY, FILE_KEY, FROZEN_STATUSES, FULL_HASH, ID_KEY, MATCH_PROMPT, TASK_HOURS_KEY,
+from estimation.features import (ADAPTER_KEY, EFFORT_KEY, ESTIMATED, FILE_KEY, FROZEN_STATUSES, FULL_HASH, ID_KEY, MATCH_PROMPT, TASK_HOURS_KEY,
                                  Upsert, check_entry_shape, derive_usage, duplicates, files_of, is_number, is_reference, merge_plan,
                                  plan_total, scale_element, session_entry, upsert_session)
 from estimation.findings import texts
@@ -21,7 +22,7 @@ from estimation.git_history import GitHistory
 from estimation.naming import day_of_file
 from estimation.neighbours import pick
 from estimation.placement import place
-from estimation.progress import needs_resize, next_status
+from estimation.progress import needs_resize, next_status, work_started
 from estimation.related_files import linked_files
 from estimation.report_data import analyse
 from estimation.report_page import render
@@ -145,13 +146,9 @@ class Commands:
     def _unit_keys(self, docs):
         """The keys of the task units of the first of `docs` that a profile adapter reads with estimator hours; None when none does
         (the harness-goodies format carries its own hours, so its documents are not read here)."""
-        registry = self.reader.registry
-        for doc in docs:
-            if registry.adapter_for(doc) is registry.fallback:
-                continue
-            _, reading = self.reader.read_set(doc)
-            if reading.hours_source is HoursSource.ESTIMATE and reading.units is not None:
-                return [unit.key for unit in reading.units]
+        reading = self.reader.profile_reading(docs)
+        if reading is not None and reading.hours_source is HoursSource.ESTIMATE and reading.units is not None:
+            return [unit.key for unit in reading.units]
         return None
 
     def remove(self, file):
@@ -192,15 +189,22 @@ class Commands:
     def _history(self):
         return GitHistory(self.project.root, self.environment.run)
 
+    def _with_ledger(self, claim):
+        """`claim` with the commits the ledger of its set records, when a profile adapter reads one."""
+        reading = self.reader.profile_reading(claim.docs)
+        return claim if reading is None else dataclasses.replace(claim, ledger=reading.commits)
+
     def git_stats(self, features_text):
-        claimed = feature_commits(self._history(), self._features(features_text))
+        claimed = feature_commits(self._history(), [self._with_ledger(claim) for claim in self._features(features_text)])
         stats = [{"name": name, "commits": [commit.hash for commit in commits], "count": len(commits),
                   "linesAdded": sum(commit.added for commit in commits),
                   "linesRemoved": sum(commit.removed for commit in commits),
                   "candidates": [_candidate(commit) for commit in claimed.candidates[name]]}
                  for name, commits in claimed.found.items()]
         shared = ", ".join(commit.hash[:SHORT_HASH] for commit in claimed.shared)
-        return {"features": stats}, [SHARED_COMMITS % shared] if shared else []
+        dropped = [DROPPED_COMMITS % (name, len(hashes), ", ".join(value[:SHORT_HASH] for value in hashes))
+                   for name, hashes in claimed.dropped.items()]
+        return {"features": stats}, ([SHARED_COMMITS % shared] if shared else []) + dropped
 
     def _session_script(self, given):
         """The absolute path of the `session_log.py` to run: `given` (relative to the working folder), else the sibling skill's."""
@@ -262,11 +266,11 @@ class Commands:
         day = min(day_of_file(feature[FILE_KEY]), first_day(feature, self.project, history, self.environment.today()))
         return datetime.combine(day, time.min, timezone.utc) - TIMEZONE_MARGIN
 
-    def _read_docs(self, feature, doc, history, document):
+    def _read_docs(self, feature, doc, history, document, reading):
         """Refreshes the related files of the feature's documents in its sources: `doc` and the other documents it lists. The files
         are rebuilt from the documents' links when every listed document is readable; when one is gone (an archived plan) the
         stored files stay, since its links are unknown, and the new ones are added. (`doc_stats` already failed on an unreadable
-        `doc`.)"""
+        `doc`.) The files the set's plans name (`reading.files`) join them when git lists them and they are no document."""
         sources = feature["sources"]
         stored_doc = self.project.stored(doc)
         paths = [self.project.absolute(doc)] + [self.project.located(stored) for stored in sources["docs"] if stored != stored_doc]
@@ -282,20 +286,24 @@ class Commands:
                 continue
             files += [path for path in linked_files(text, os.path.dirname(absolute), self.project, tracked, documents)
                       if path not in files]
+        files += [path for path in reading.files if path in tracked and path not in documents and path not in files]
         sources["files"] = files if all_read else sources["files"] + [path for path in files if path not in sources["files"]]
 
-    def _claims(self, document, target, accepted, since):
+    def _claims(self, document, target, accepted, since, reading):
         """The FeatureClaims of every stored feature: its docs and recorded commits, no task IDs (a feature missing from the store
         would not take its share of the prompts that name `BE-1`); only the `target` also has its id (so unclaimed commits naming it
-        become candidates), the `accepted` commits and, from `since`, its related files (so commits touching them become
-        candidates)."""
+        become candidates), the `accepted` commits, from `since` its related files (so commits touching them become candidates) and
+        what the adapter's `reading` records: the ledger commits, the window after them and, for a feature with estimator hours,
+        the commits of the current branch since `since` (candidates)."""
         claims = []
         for feature in document["features"]:
             sources = feature["sources"]
             is_target = feature is target
             claims.append(FeatureClaim(feature["name"], tuple(sources["docs"]), (), feature[ID_KEY] if is_target else None,
                                        tuple(dict.fromkeys([*sources["commits"], *(accepted if is_target else ())])),
-                                       tuple(sources["files"]) if is_target else (), since if is_target else None))
+                                       tuple(sources["files"]) if is_target else (), since if is_target else None,
+                                       reading.commits if is_target else (), reading.candidates if is_target else (),
+                                       since if is_target and reading.hours_source is HoursSource.ESTIMATE else None))
         return claims
 
     @staticmethod
@@ -307,12 +315,12 @@ class Commands:
                 raise ArgumentError("--accept holds '%s', which is not a full commit hash" % value)
         return hashes
 
-    def _take_commits(self, document, feature, accepted, history, since, missing, warnings):
+    def _take_commits(self, document, feature, accepted, history, since, reading, missing, warnings):
         """Takes the feature's commits (the ones that change its docs, the recorded ones and the `accepted` ones that no other
         feature claims) and their lines into `feature`, adds to `warnings` the shared commits the feature claims and to `missing`
         the recorded commits of the feature that git no longer holds (no other feature is written, so none of theirs are named), and
         returns (the evidence of every stored feature, {feature name: {commit: author time}}, the candidate commits of the feature)."""
-        claims = self._claims(document, feature, accepted, since)
+        claims = self._claims(document, feature, accepted, since, reading)
         if not self.project.in_git:
             missing.append("not a git repository: no commits collected")
             authored = {claim.name: {} for claim in claims}
@@ -325,6 +333,7 @@ class Commands:
                           "linesRemoved": sum(commit.removed for commit in mine)}
         if claimed.shared_by[name]:
             warnings.append(SHARED_COMMITS % ", ".join(commit.hash[:SHORT_HASH] for commit in claimed.shared_by[name]))
+        missing.extend(claimed.notes)
         if name in claimed.dropped:
             missing.append(DROPPED_COMMITS % (name, len(claimed.dropped[name]),
                                               ", ".join(value[:SHORT_HASH] for value in claimed.dropped[name])))
@@ -401,6 +410,11 @@ class Commands:
         if feature["status"] not in FROZEN_STATUSES and reading.units is not None:
             plan["estimatedHours"] = plan_total(hours, [unit.key for unit in units])
 
+    def _work_began(self, feature, history):
+        """Whether a claimed commit of the feature changes a file that is none of its documents."""
+        sources = feature["sources"]
+        return self.project.in_git and work_started(history.changes(sources["commits"]).values(), sources["docs"])
+
     def collect(self, doc, harness, session_log=None, session_dir=None, accept=None):
         """Refreshes everything the project knows about the feature listing `doc`: the plan's counts, its related files,
         its commits and their lines (the commits that change its docs, the recorded and `accept`ed ones, each only when no other
@@ -415,12 +429,13 @@ class Commands:
         history = self._history()
         missing = []
         self._merge_reading(feature, reading, missing)
-        self._read_docs(feature, doc, history, document)
+        self._read_docs(feature, doc, history, document, reading)
         since = self._work_start(feature, history)
-        evidence, authored, candidates = self._take_commits(document, feature, accepted, history, since, missing, warnings)
+        evidence, authored, candidates = self._take_commits(document, feature, accepted, history, since, reading, missing, warnings)
         self._own_sessions(feature, evidence, authored, since, harness, session_log, session_dir, missing)
         profile, tasks = reading.hours_source is HoursSource.ESTIMATE, self._task_count(reading)
-        feature["status"] = next_status(feature["status"], reading.completed, tasks, profile=profile)
+        started = profile and feature["status"] == ESTIMATED and self._work_began(feature, history)
+        feature["status"] = next_status(feature["status"], reading.completed, tasks, profile=profile, started=started)
         feature[FILE_KEY] = self.store.update(feature)
         return {"feature": feature, "candidates": [_candidate(commit) for commit in candidates], "missing": missing,
                 "needsResize": needs_resize(feature["status"], feature["updatedStoryPoints"], reading.completed, tasks,

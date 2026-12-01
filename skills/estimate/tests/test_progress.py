@@ -4,7 +4,14 @@ size after delivery. Own-format features follow the ticks of their task section.
 import unittest
 
 from estimation.features import DELIVERED, ESTIMATED, IN_PROGRESS
-from estimation.progress import needs_resize, next_status
+from estimation.git_history import CommitChanges, FileChange
+from estimation.progress import needs_resize, next_status, work_started
+
+DOCS = ("docs/plan.md", "docs/spec.md")
+
+
+def commit(*paths):
+    return CommitChanges("a" * 40, None, "subject", tuple(FileChange(path, 1, 0) for path in paths))
 
 
 class ProfileFeatureTest(unittest.TestCase):
@@ -36,6 +43,23 @@ class ProfileFeatureTest(unittest.TestCase):
 
     def test_resize_is_not_due_before_delivery(self):
         self.assertFalse(needs_resize(IN_PROGRESS, None, 3, 3, profile=True))
+
+
+class WorkStartedTest(unittest.TestCase):
+    def test_planning_only_commits_do_not_start_a_profile_feature(self):
+        self.assertFalse(work_started([commit("docs/plan.md"), commit("docs/spec.md", "docs/plan.md")], DOCS))
+        self.assertFalse(work_started([], DOCS))
+        self.assertEqual(ESTIMATED, next_status(ESTIMATED, 0, 3, profile=True, started=False))
+
+    def test_a_claimed_commit_outside_the_documents_marks_a_profile_feature_in_progress(self):
+        self.assertTrue(work_started([commit("docs/plan.md"), commit("docs/plan.md", "src/code.py")], DOCS))
+        self.assertEqual(IN_PROGRESS, next_status(ESTIMATED, 0, 3, profile=True, started=True))
+        self.assertEqual(IN_PROGRESS, next_status(ESTIMATED, None, None, profile=True, started=True))
+        self.assertEqual(DELIVERED, next_status(DELIVERED, 0, 3, profile=True, started=True))
+        self.assertEqual(DELIVERED, next_status(ESTIMATED, 3, 3, profile=True, started=True))
+
+    def test_an_own_format_feature_ignores_the_signal(self):
+        self.assertEqual(ESTIMATED, next_status(ESTIMATED, 0, 3, profile=False, started=True))
 
 
 class OwnFormatTest(unittest.TestCase):
