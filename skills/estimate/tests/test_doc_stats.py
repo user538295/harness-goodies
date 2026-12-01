@@ -174,6 +174,23 @@ class ToolkitDocStatsTest(ProjectTestCase):
         stats = self.stats("docs/export-tasks.md")
         self.assertEqual((["docs/export-tasks.md"], "harness-goodies", "doc"), (stats["set"], stats["adapter"], stats["hoursSource"]))
 
+    def test_a_plan_without_units_counts_zero_tasks_where_the_own_format_says_null(self):
+        self.install("superpowers")
+        self.write("docs/superpowers/plans/2026-12-02-empty.md", "# Empty\n")
+        stats = self.stats("docs/superpowers/plans/2026-12-02-empty.md")
+        self.assertEqual((0, 0, []), (stats["tasks"], stats["completed"], stats["units"]))
+
+    def test_a_brief_that_two_plans_cite_is_read_alone_and_the_ambiguity_is_named(self):
+        self.install("superpowers")
+        spec = "docs/superpowers/specs/2026-12-01-parser-design.md"
+        other = "docs/superpowers/plans/2026-12-02-other.md"
+        self.write(other, "# Other\n\n**Spec:** %s\n\n### Task 1: Other\n" % spec)
+        stats = self.stats(spec)
+        self.assertEqual(([spec], None, None, []), (stats["set"], stats["tasks"], stats["completed"], stats["units"]))
+        self.assertEqual(1, len(stats["missing"]), stats["missing"])
+        self.assertIn("cited by several plans", stats["missing"][0])
+        self.assertEqual([other, spec], self.stats(other)["set"])
+
     def test_started_flag_follows_done_units(self):
         self.install("superpowers")
         plan = "docs/superpowers/plans/2026-12-01-parser.md"

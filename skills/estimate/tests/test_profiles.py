@@ -10,7 +10,9 @@ import subprocess
 import tempfile
 import unittest
 
+from estimation.adapters.globs import GLOB_MAX_LENGTH
 from estimation.adapters.profiles import (PATTERN_MAX_LENGTH, DoneRuleKind, GroupBy, UnitKind, load_profiles)
+from estimation.adapters.regex_check import has_nested_quantifier
 from estimation.store import EstimationStore
 from tests.support import DEFAULT_SCALE, EXIT_OK, SCALE_PATH, SCALE_SCHEMA_PATH, ProjectTestCase, document, new_feature
 
@@ -114,6 +116,24 @@ class LoadProfilesTest(unittest.TestCase):
         loaded = load_profiles(self.folder, [bad, MATTPOCOCK])
         self.assertEqual(["mattpocock"], self.names(loaded))
         self.assertIn("group.pattern", loaded.warnings[0])
+
+    def test_a_regex_that_overflows_the_engine_skips_the_profile_instead_of_aborting(self):
+        warning = self.only_warning([_copy(SUPERPOWERS, units={"kind": "headings", "doc": "plan", "pattern": "a{99999999999}"})])
+        self.assertIn("units.pattern", warning)
+
+    def test_a_regex_that_can_backtrack_without_end_is_refused_naming_profile_and_field(self):
+        for pattern in ("(a+)+$", "(a*)*", "(?:a|aa)+", "^(\\w+\\s?)*$"):
+            with self.subTest(pattern=pattern):
+                warning = self.only_warning([_copy(SUPERPOWERS, group={"by": "header-link", "pattern": "(" + pattern + ")"})])
+                self.assertTrue(warning.startswith("adapters[superpowers]: group.pattern: "), warning)
+
+    def test_a_glob_longer_than_the_cap_is_refused(self):
+        docs = [{"kind": "plan", "glob": "docs/" + "*a" * GLOB_MAX_LENGTH + ".md"}]
+        self.assertIn("docs[0].glob", self.only_warning([_copy(SUPERPOWERS, docs=docs)]))
+
+    def test_the_name_of_the_built_in_adapter_is_reserved(self):
+        warning = self.only_warning([_copy(SUPERPOWERS, name="harness-goodies")])
+        self.assertTrue(warning.startswith("adapters[harness-goodies]: name: "), warning)
 
     def test_unknown_key_skips_the_profile(self):
         warning = self.only_warning([_copy(SUPERPOWERS, colour="red")])
@@ -225,6 +245,19 @@ class AdaptersSchemaTest(unittest.TestCase):
             with self.subTest(profile=profile):
                 self.assertNotEqual(0, self.check({"version": 1, "scale": [1], "adapters": [profile]}).returncode)
 
+    def test_the_schema_refuses_what_the_loader_refuses(self):
+        broken = (_copy(SUPERPOWERS, name="harness-goodies"),
+                  _copy(SUPERPOWERS, docs=[{"kind": "brief", "glob": "docs/*.md"}]),
+                  _copy(SUPERPOWERS, docs=[{"kind": "plan", "glob": "a" * (GLOB_MAX_LENGTH + 1)}]),
+                  _copy(SUPERPOWERS, units={"kind": "headings", "doc": "plan"}),
+                  _copy(MATTPOCOCK, units={"kind": "files", "doc": "plan", "pattern": "x"}),
+                  _copy(SUPERPOWERS, done={"rule": "ledger"}),
+                  _copy(SUPERPOWERS, done={"rule": "boxes", "statuses": ["done"]}),
+                  _copy(SUPERPOWERS, done={"rule": "boxes", "ledger": SUPERPOWERS["done"]["ledger"]}))
+        for profile in broken:
+            with self.subTest(profile=profile):
+                self.assertNotEqual(0, self.check({"version": 1, "scale": [1], "adapters": [profile]}).returncode)
+
 
 OWN = {
     "name": "own-tickets",
@@ -233,6 +266,23 @@ OWN = {
     "units": {"kind": "files", "doc": "plan"},
     "done": {"rule": "status", "statuses": ["done"]},
 }
+
+
+class NestedQuantifierTest(unittest.TestCase):
+    def test_a_repeated_group_that_holds_a_quantifier_or_an_alternative_is_found(self):
+        for pattern in ("(a+)+", "(a*)*", "(a?)+", "((a+)b)+", "(a|b)*", "(?:ab|a)+", "(a{2,})+", "(?P<x>a+)*", "(a{1,3}b)+"):
+            self.assertTrue(has_nested_quantifier(pattern), pattern)
+
+    def test_the_patterns_of_the_presets_and_everyday_groups_are_accepted(self):
+        for pattern in (SUPERPOWERS["group"]["pattern"], SUPERPOWERS["done"]["ledger"]["pattern"], SUPERPOWERS["files"]["pattern"],
+                        MATTPOCOCK["units"]["exclude_pattern"], r"^(\.scratch/[^/]+)/", r"^\*\*Spec:\*\*(?:\s*(.+))?$", r"((a)b)+",
+                        r"[(+]+(a)", r"(\()+", r"\(a+\)+", r"(a)(b+)"):
+            self.assertFalse(has_nested_quantifier(pattern), pattern)
+
+    def test_a_quantifier_inside_a_character_class_or_after_an_escape_does_not_count(self):
+        self.assertFalse(has_nested_quantifier(r"([+*?])+"))
+        self.assertFalse(has_nested_quantifier(r"(a\+)+"))
+        self.assertFalse(has_nested_quantifier(r"([a\]+])+"))
 
 
 class UserProfileCommandsTest(ProjectTestCase):
@@ -274,11 +324,12 @@ class UserProfileCommandsTest(ProjectTestCase):
                                        git={"commits": 1, "linesAdded": 1, "linesRemoved": 0},
                                        sources={"docs": [], "files": [], "commits": [done], "sessions": []})))
         self.settings([{"name": "broken", "docs": "nope"}])
-        for argv in (("read",), ("save", json.dumps({"name": "Export", "description": "PDF export", "effort": "x"})),
-                     ("report", "--out", self.path("out.html"))):
+        for argv in (("read",), ("report", "--out", self.path("out.html"))):
             result = self.run_estimate(*argv)
             self.assertEqual(EXIT_OK, result.code, (argv, result.err))
             self.assertNotIn("adapters[broken]", result.err)
+        saved = self.run_estimate("save", json.dumps({"name": "Export", "description": "PDF export", "effort": "x"}))
+        self.assertEqual(EXIT_OK, saved.code, saved.err)
 
     def test_no_command_writes_a_foreign_document(self):
         paths = self.install("superpowers") + self.install("mattpocock")

@@ -26,6 +26,8 @@ GIT_ARGUMENTS_PER_CALL = 500  # paths or hashes given to one git call
 DEFAULT_BRANCH_NAMES = ("main", "master")
 BRANCH_CANDIDATE_LIMIT = 200  # the newest branch commits that become candidates
 ORIGIN_HEAD = "refs/remotes/origin/HEAD"
+REMOTE_REFS_PREFIX = "refs/remotes/"
+LOCAL_REFS_PREFIX = "refs/heads/"
 
 
 @dataclass(frozen=True)
@@ -113,6 +115,8 @@ class GitHistory:
     def __init__(self, root, run):
         self.root = root
         self.run = run
+        self._default = None  # the resolved default branch, once resolved (the repository does not change during one run)
+        self._default_resolved = False
 
     def _git(self, *arguments):
         result = self.run(["git", "-c", "core.quotepath=off", *arguments], self.root)
@@ -156,14 +160,17 @@ class GitHistory:
         return result.stdout.strip()
 
     def held(self, hashes):
-        """The given hashes that a worktree HEAD, a local branch or a remote-tracking ref contains: one `git rev-list` over all of them,
-        never a call per hash or per ref."""
-        wanted = set(hashes)
-        if not wanted:
-            return set()
-        heads = [head for _, head in self._worktrees() if head]
-        listed = self._git("rev-list", "--branches", "--remotes", "--end-of-options", *heads).split()
-        return wanted.intersection(listed)
+        """The given hashes that a worktree HEAD, a local branch or a remote-tracking ref contains. One `git rev-list` lists the
+        commits that the given hashes reach and no ref reaches (so its cost follows the unmerged work, never the history); a held
+        hash is the one it does not list. A hash the repository does not hold is never held."""
+        existing = {commit_hash for chunk in _chunks(sorted(set(hashes))) for commit_hash in self._git(
+            "log", "--no-walk=unsorted", "--ignore-missing", "--format=%H", "--end-of-options", *chunk).split()}
+        heads = ["^" + head for _, head in self._worktrees() if head]
+        unheld = set()
+        for chunk in _chunks(sorted(existing)):
+            unheld.update(self._git("rev-list", "--ignore-missing", "--not", "--branches", "--remotes", "--not", "--end-of-options",
+                                    *chunk, *heads).split())
+        return existing - unheld
 
     def commits(self):
         """Every commit reachable from HEAD, oldest first."""
@@ -227,16 +234,24 @@ class GitHistory:
 
     def default_branch(self):
         """(ref, name) of the default branch: the `refs/remotes/origin/HEAD` target, else the first of DEFAULT_BRANCH_NAMES that
-        exists locally; None when there is none. `name` is the branch's own name, without the remote."""
+        exists locally; None when there is none. `name` is the branch's own name, without the remote. Resolved on the first call
+        only."""
+        if not self._default_resolved:
+            self._default, self._default_resolved = self._resolved_default_branch(), True
+        return self._default
+
+    def _resolved_default_branch(self):
         target = self.run(["git", "symbolic-ref", "-q", ORIGIN_HEAD], self.root)
         ref = target.stdout.strip() if target.code == GIT_SUCCESS else ""
-        if ref and self.run(["git", "rev-parse", "-q", "--verify", "--end-of-options", ref], self.root).code == GIT_SUCCESS:
-            return ref, ref.split("/", 3)[-1]
+        if ref and self._exists(ref):
+            return ref, ref.removeprefix(REMOTE_REFS_PREFIX).partition("/")[2]  # without the remote's name
         for name in DEFAULT_BRANCH_NAMES:
-            ref = "refs/heads/" + name
-            if self.run(["git", "rev-parse", "-q", "--verify", "--end-of-options", ref], self.root).code == GIT_SUCCESS:
-                return ref, name
+            if self._exists(LOCAL_REFS_PREFIX + name):
+                return LOCAL_REFS_PREFIX + name, name
         return None
+
+    def _exists(self, ref):
+        return self.run(["git", "rev-parse", "-q", "--verify", "--end-of-options", ref], self.root).code == GIT_SUCCESS
 
     def branch_commits(self, since):
         """The newest BRANCH_CANDIDATE_LIMIT commits reachable from HEAD and not from the default branch that were authored at or

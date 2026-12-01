@@ -147,7 +147,7 @@ class FlowTest(ToolkitDryRun):
 
         done = self.drive(SP_PLAN, [SP_SPEC, SP_PLAN], SP_UNITS, finish, "superpowers")
         self.assertEqual({SP_SPEC, SP_PLAN}, set(done["sources"]["docs"]))
-        self.assertTrue({self.base_commit, self.one, self.two} <= set(done["sources"]["commits"]))
+        self.assertEqual({self.base_commit, self.one, self.two}, set(done["sources"]["commits"]))
         self.assertEqual(6.0, done["plan"]["deliveredHours"])
         report = self.run_json("report")
         self.assertEqual(1, report["features"])
@@ -159,6 +159,20 @@ class FlowTest(ToolkitDryRun):
         done = self.drive(MP_TICKETS[0], [MP_SPEC, *MP_TICKETS], MP_UNITS, finish, "mattpocock", started=True)  # tickets 01 and 04 are closed
         self.assertEqual(sorted((MP_SPEC, *MP_TICKETS)), sorted(done["sources"]["docs"]))
         self.assertEqual(1, self.run_json("report")["features"])
+
+    def test_skipping_the_hours_then_a_commit_beyond_the_documents_starts_the_feature_and_leaves_the_hours_unknown(self):
+        self.save({"name": "Parser", "description": DESCRIPTION, "effort": EFFORT, "storyPoints": 3,
+                   "estimatedAt": "2026-09-01", "estimatedBy": ESTIMATOR, "sources": {"docs": [SP_SPEC, SP_PLAN]}})
+        waiting = self.collect(SP_PLAN)["feature"]
+        self.assertEqual(("estimated", None), (waiting["status"], waiting["plan"]["estimatedHours"]))
+        with open(self.path(SP_PLAN), "a", encoding="utf-8") as handle:
+            handle.write("\nA note added while coding.\n")
+        self.commit("plan note with code", {"src/tokens.py": "x = 2\n"}, when=at("10:00:00"))
+        self.baseline = self.foreign_bytes()
+        collected = self.collect(SP_PLAN)
+        self.assertEqual(("in-progress", None, 3), (collected["feature"]["status"], collected["feature"]["plan"]["estimatedHours"],
+                                                    collected["feature"]["storyPoints"]))
+        self.assertTrue([line for line in collected["missing"] if "has no hours" in line])
 
 
 class InitFlowTest(ToolkitDryRun):
@@ -176,8 +190,9 @@ class InitFlowTest(ToolkitDryRun):
         self.assertEqual({"mattpocock"}, {found["adapter"] for found in flagged})
         found = delivered[0]
         stats = self.run_json("git-stats", json.dumps({"features": [
-            {"name": "Parser", "id": None, "docs": found["docs"], "taskIds": found["unitKeys"]}]}))["features"][0]
-        self.assertGreaterEqual(stats["count"], 1)
+            {"name": "Parser", "id": None, "docs": found["docs"], "taskIds": ["1", "2"]}]}))["features"][0]
+        self.assertEqual([self.base_commit, self.one, self.two], stats["commits"])
+        self.assertEqual([], stats["candidates"])
         plan = {key: value for key, value in found["plan"].items() if key != "estimatedHours"}
         saved = self.save({"name": "Parser", "description": DESCRIPTION, "effort": EFFORT, "status": "delivered",
                            "updatedStoryPoints": 2, "updatedBy": ESTIMATOR,

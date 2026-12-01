@@ -23,7 +23,7 @@
       }
     },
     "adapters": {
-      "description": "Profiles that describe a planning toolkit's documents (see FEAT-001); a profile with a preset's name replaces the preset. Read without validation: a bad profile is skipped with a warning.",
+      "description": "Profiles that describe a planning toolkit's documents (see \"Adapters\" in SKILL.md and the presets in adapters/*.json); a profile with a preset's name replaces the preset. Read without validation: a bad profile is skipped with a warning. The name `harness-goodies` is reserved. A regex is at most 200 characters and must not repeat a group that itself holds a quantifier or an alternative; a glob is at most 200 characters.",
       "type": "array",
       "items": {
         "type": "object",
@@ -38,11 +38,17 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "not": { "const": "harness-goodies" }
           },
           "docs": {
             "type": "array",
             "minItems": 1,
+            "contains": {
+              "type": "object",
+              "properties": { "kind": { "const": "plan" } },
+              "required": ["kind"]
+            },
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -60,6 +66,7 @@
                 "glob": {
                   "type": "string",
                   "minLength": 1,
+                  "maxLength": 200,
                   "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$))"
                 }
               }
@@ -92,6 +99,13 @@
             "additionalProperties": false,
             "required": [
               "kind"
+            ],
+            "allOf": [
+              {
+                "if": { "properties": { "kind": { "const": "headings" } } },
+                "then": { "required": ["pattern"], "not": { "anyOf": [{ "required": ["exclude_status"] }, { "required": ["exclude_pattern"] }] } },
+                "else": { "not": { "required": ["pattern"] } }
+              }
             ],
             "properties": {
               "kind": {
@@ -133,6 +147,17 @@
             "required": [
               "rule"
             ],
+            "allOf": [
+              {
+                "if": { "properties": { "rule": { "const": "ledger" } } },
+                "then": { "required": ["ledger"] },
+                "else": { "not": { "required": ["ledger"] } }
+              },
+              {
+                "if": { "properties": { "rule": { "const": "status" } } },
+                "else": { "not": { "required": ["statuses"] } }
+              }
+            ],
             "properties": {
               "rule": {
                 "enum": [
@@ -159,6 +184,7 @@
                   "glob": {
                     "type": "string",
                     "minLength": 1,
+                    "maxLength": 200,
                     "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$))"
                   },
                   "owner": {

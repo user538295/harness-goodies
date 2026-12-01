@@ -7,6 +7,7 @@ every stored feature, plus the latest one of the session folder) are attached wi
 to or refreshed, never dropped or shrunk, and a prompt that several features share is split equally between them."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -818,6 +819,13 @@ class SuperpowersCollectTest(SuperpowersTestCase):
         self.assertEqual("in-progress", output["feature"]["status"])
         self.assertIn("unit grammar has no hours", output["missing"])
 
+    def test_the_run_that_starts_work_keeps_the_total_of_the_run_before(self):
+        self.seed_superpowers({"estimatedHours": 2.0, "taskHours": {"tokenizer": 2.0}})
+        self.ledger(1)
+        output = self.collect(SP_PLAN)
+        self.assertEqual("in-progress", output["feature"]["status"])
+        self.assertEqual(2.0, output["feature"]["plan"]["estimatedHours"])
+
     def test_a_spec_shared_by_two_plans_does_not_make_the_owner_ambiguous(self):
         with open(self.path(SP_PLAN), encoding="utf-8") as handle:
             self.write(SP_OTHER_PLAN, handle.read().replace("# Parser", "# Lexer"))
@@ -827,12 +835,15 @@ class SuperpowersCollectTest(SuperpowersTestCase):
         self.assertEqual("X", self.collect(SP_PLAN)["feature"]["name"])
         self.assertEqual("Y", self.collect(SP_OTHER_PLAN)["feature"]["name"])
 
-    def test_a_brief_only_argument_matching_two_features_is_reported_not_guessed(self):
+    def test_a_brief_that_two_plans_cite_decides_no_owner_and_names_the_ambiguity(self):
+        with open(self.path(SP_PLAN), encoding="utf-8") as handle:
+            self.write(SP_OTHER_PLAN, handle.read().replace("# Parser", "# Lexer"))
+        self.commit("second plan", when=at("09:40:00"))
         self.seed(document(new_feature("X", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_PLAN)),
                            new_feature("Y", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_OTHER_PLAN))))
         result = self.run_collect(SP_SPEC)
         self.assertEqual(EXIT_RUNTIME_ERROR, result.code, result.err)
-        self.assertIn("2 features list " + SP_SPEC, result.err)
+        self.assertIn("no feature lists " + SP_SPEC, result.err)
 
     def test_a_brief_only_argument_finds_the_feature_when_exactly_one_lists_it(self):
         self.seed_superpowers()
@@ -868,6 +879,19 @@ class MattpocockCollectTest(CollectTestCase):
         delivered = self.collect(MP_TICKETS[1])
         self.assertEqual(("delivered", True), (delivered["feature"]["status"], delivered["needsResize"]))
 
+    def test_an_unreadable_ticket_keeps_the_feature_from_being_delivered(self):
+        self.seed_tickets()
+        self.close(MP_TICKETS[1], "closed")
+        os.chmod(self.path(MP_TICKETS[3]), 0)
+        try:
+            if os.access(self.path(MP_TICKETS[3]), os.R_OK):
+                self.skipTest("file permissions do not stop this user from reading")
+            output = self.collect(MP_TICKETS[1])
+        finally:
+            os.chmod(self.path(MP_TICKETS[3]), 0o644)
+        self.assertEqual(("in-progress", False), (output["feature"]["status"], output["needsResize"]))
+        self.assertTrue(any(MP_TICKETS[3] in line for line in output["missing"]), output["missing"])
+
     def test_a_feature_with_no_closed_ticket_stays_estimated_and_one_closed_ticket_starts_it(self):
         for ticket in MP_TICKETS:
             self.write(ticket, "# Ticket\n\n**Status:** ready-for-agent\n")
@@ -899,10 +923,20 @@ class MattpocockCollectTest(CollectTestCase):
         self.assertIn("no feature lists .scratch/loose/issues/01-standalone.md", result.err)
 
     def test_units_without_hours_are_named_in_missing_and_the_total_is_null(self):
+        for ticket in MP_TICKETS:
+            with open(self.path(ticket), encoding="utf-8") as handle:
+                self.write(ticket, re.sub(r"(Status:\*{0,2}\s*)\S+", r"\1ready-for-agent", handle.read()))
         self.seed_tickets(plan={"phases": None, "tasks": None, "estimatedHours": 9.0})
         output = self.collect(MP_TICKETS[0])
         self.assertIsNone(output["feature"]["plan"]["estimatedHours"])
         self.assertIn("unit 01: tokenizer has no hours", output["missing"])
+
+    def test_a_prompt_naming_only_the_generic_basename_of_a_ticket_or_spec_is_no_evidence(self):
+        self.seed_tickets()
+        self.session("claude", "basename", [prompt_row(at("10:00:00"), "tidy spec.md")], path="/abs/basename.jsonl")
+        self.session("claude", "path", [prompt_row(at("11:00:00"), "tidy " + MP_SPEC)], path="/abs/path.jsonl")
+        sessions = self.collect(MP_TICKETS[1])["feature"]["sources"]["sessions"]
+        self.assertEqual(["path"], [session["id"] for session in sessions])
 
 
 class OwnFormatCollectTest(CollectTestCase):
@@ -1016,6 +1050,31 @@ class SuperpowersEvidenceTest(SuperpowersTestCase):
         self.assertEqual("estimated", self.collect(SP_PLAN)["feature"]["status"])
         started = self.collect(SP_PLAN, "--accept", self.one)["feature"]
         self.assertEqual("in-progress", started["status"])
+
+    def second_plan(self):
+        """The text of the lexer plan, which cites the same spec as the parser plan."""
+        with open(self.path(SP_PLAN), encoding="utf-8") as handle:
+            return handle.read().replace("# Parser", "# Lexer")
+
+    def test_a_commit_of_plans_and_estimate_files_alone_does_not_start_the_feature(self):
+        planning = self.commit("plan the lexer", {SP_OTHER_PLAN: self.second_plan(), ".harness-goodies/notes.txt": "x\n"},
+                               when=at("10:00:00"))
+        self.seed_superpowers()
+        collected = self.collect(SP_PLAN, "--accept", planning)["feature"]
+        self.assertIn(planning, collected["sources"]["commits"])
+        self.assertEqual("estimated", collected["status"])
+
+    def test_a_commit_that_the_ledger_of_another_feature_records_is_shared_and_not_accepted(self):
+        self.commit("second plan", {SP_OTHER_PLAN: self.second_plan()}, when=at("09:40:00"))
+        folder = ".superpowers/sdd/2026-12-02-lexer/"
+        self.write(folder + "progress.md", "# SDD ledger — plan: %s\n%s\n" % (SP_OTHER_PLAN, self.task_line(1, self.base_commit, self.one)))
+        self.write(folder + "plan-path", SP_OTHER_PLAN + "\n")
+        self.seed(document(new_feature("X", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_PLAN)),
+                           new_feature("Y", storyPoints=5, estimatedAt="2026-10-01", sources=listing(SP_SPEC, SP_OTHER_PLAN))))
+        result = self.run_collect(SP_PLAN, "--accept", self.one)
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        self.assertNotIn(self.one, result.json["feature"]["sources"]["commits"])
+        self.assertRegex(result.err, "commits that several features claim count for none: .*%s" % self.one[:8])
 
 
 if __name__ == "__main__":

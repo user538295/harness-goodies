@@ -205,7 +205,7 @@ class HeldCommitsTest(ProjectTestCase):
         self.write(folder + "progress.md", "# SDD ledger — plan: %s\nTask 1: complete (commits %s..%s, tests: ok)\n" % (SP_PLAN, base[:7], head[:7]))
         self.write(folder + "plan-path", SP_PLAN + "\n")
 
-    def test_held_commits_appear_in_found_lines_authored_times_and_candidates(self):
+    def test_a_given_commit_only_a_branch_holds_counts_with_its_lines(self):
         git(self.root, "branch", "-m", "side", "kept")
         stats, _ = self.stats(feature("X", ["docs/x-brief.md"], commits=[self.side]))
         self.assertEqual(([self.side], 2, 0), (stats["X"]["commits"], stats["X"]["linesAdded"], stats["X"]["linesRemoved"]))
@@ -220,6 +220,12 @@ class HeldCommitsTest(ProjectTestCase):
         git(self.root, "branch", "-D", "side")
         result = self.run_estimate("git-stats", json.dumps({"features": [feature("X", ["docs/x-brief.md"], commits=[self.side])]}))
         self.assertEqual(EXIT_BAD_ARGUMENTS, result.code)
+
+    def test_a_hash_the_repository_never_held_is_not_held_and_does_not_hide_the_others(self):
+        from estimation.environment import run_process
+        from estimation.git_history import GitHistory
+        history = GitHistory(self.root, run_process)
+        self.assertEqual({self.side}, history.held([self.side, "f" * 40]))
 
     def test_git_stats_takes_ledger_commits_but_no_files_and_no_branch_flood(self):
         self.write_ledger(self.base_commit, self.side)
@@ -286,6 +292,22 @@ class BranchCommitsTest(ProjectTestCase):
         self.commit("more", when="2026-10-02T08:00:00+00:00")
         self.assertIsNone(self.history().default_branch())
         self.assertEqual([], self.history().branch_commits(datetime(2026, 10, 1, tzinfo=timezone.utc)))
+
+    def test_the_default_branch_is_resolved_once_for_any_number_of_branch_listings(self):
+        from estimation.environment import run_process
+        from estimation.git_history import GitHistory
+        calls = []
+
+        def spy(arguments, cwd):
+            calls.append(arguments)
+            return run_process(arguments, cwd)
+
+        git(self.root, "checkout", "-q", "-b", "work")
+        self.commit("one", when="2026-10-02T08:00:00+00:00")
+        history = GitHistory(self.root, spy)
+        since = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.assertEqual(history.branch_commits(since), history.branch_commits(since))
+        self.assertEqual(1, len([call for call in calls if "symbolic-ref" in call and "refs/remotes/origin/HEAD" in call]))
 
 
 if __name__ == "__main__":

@@ -393,10 +393,12 @@ class TaskHoursTest(SaveTestCase):
         saved = self.assert_saved(self.save(self.hours({"grammar": 3})))
         self.assertEqual(5, saved["plan"]["estimatedHours"])
 
-    def test_total_over_the_stored_keys_when_no_adapter_reads_the_documents(self):
-        self.seed(document(new_feature("B", sources={"docs": ["notes.md"], "files": [], "commits": [], "sessions": []})))
+    def test_task_hours_of_an_own_format_feature_are_stored_without_a_total(self):
+        self.seed(document(new_feature("B", plan={"phases": None, "tasks": 2, "estimatedHours": 7},
+                                       sources={"docs": ["notes.md"], "files": [], "commits": [], "sessions": []})))
         saved = self.assert_saved(self.save({"name": "B", "plan": {"taskHours": {"x": 1, "y": 2}}}))
-        self.assertEqual(3, saved["plan"]["estimatedHours"])
+        self.assertEqual({"x": 1, "y": 2}, saved["plan"]["taskHours"])
+        self.assertEqual(7, saved["plan"]["estimatedHours"])
 
     def test_total_is_none_when_a_current_unit_has_no_hours_and_clears_the_stored_value(self):
         self.seed_feature({"tokenizer": 2}, plan={"estimatedHours": 5})
@@ -505,6 +507,41 @@ class TaskHoursTest(SaveTestCase):
         saved = self.assert_saved(self.save({"name": "B", "plan": {"estimatedHours": 12.5}}))
         self.assertEqual(12.5, saved["plan"]["estimatedHours"])
         self.assertNotIn("taskHours", saved["plan"])
+
+    def test_a_given_estimated_hours_is_ignored_for_a_frozen_estimator_hours_feature(self):
+        self.seed_feature({"tokenizer": 2}, status="in-progress", plan={"estimatedHours": 2})
+        result = self.save({"name": "A", "plan": {"estimatedHours": 9}})
+        self.assertEqual(2, self.assert_saved(result)["plan"]["estimatedHours"])
+        self.assertIn("estimatedHours 9 ignored for 'A': frozen since the feature is in-progress (kept 2)", result.err)
+
+    def test_a_given_estimated_hours_is_ignored_once_the_estimator_hours_feature_has_a_size(self):
+        self.seed_feature({"tokenizer": 2, "grammar": 3}, storyPoints=5, effort="x", plan={"estimatedHours": 5})
+        result = self.save({"name": "A", "plan": {"estimatedHours": 9}})
+        self.assertEqual(5, self.assert_saved(result)["plan"]["estimatedHours"])
+        self.assertIn("estimatedHours 9 ignored for 'A': frozen since the feature is sized (kept 5)", result.err)
+
+    def test_a_given_estimated_hours_of_a_frozen_own_format_feature_is_saved(self):
+        self.seed(document(new_feature("B", status="in-progress", storyPoints=5)))
+        saved = self.assert_saved(self.save({"name": "B", "plan": {"estimatedHours": 12.5}}))
+        self.assertEqual(12.5, saved["plan"]["estimatedHours"])
+
+    def test_hours_basis_is_ignored_with_a_warning_for_a_feature_that_already_has_a_size(self):
+        self.seed_feature({"tokenizer": 2, "grammar": 3}, storyPoints=5, effort="x", plan={"estimatedHours": 5})
+        result = self.save({"name": "A", "plan": {"hoursBasis": "hindsight"}})
+        self.assertNotIn("hoursBasis", self.assert_saved(result)["plan"])
+        self.assertIn("hoursBasis hindsight ignored for 'A'", result.err)
+
+    def test_a_brief_that_two_plans_cite_never_selects_the_feature_of_the_entry(self):
+        other_plan = "docs/superpowers/plans/2026-12-02-lexer.md"
+        with open(self.path(PLAN_DOC), encoding="utf-8") as handle:
+            self.write(other_plan, handle.read().replace("# Parser", "# Lexer"))
+        self.seed_feature()
+        saved = self.assert_saved(self.save({"name": "Lexer", "description": "d", "effort": "e",
+                                             "sources": {"docs": [SPEC_DOC, other_plan]}}))
+        self.assertEqual("Lexer", saved["name"])
+        stored = {feature["name"]: feature["sources"]["docs"] for feature in self.estimation()["features"]}
+        self.assertEqual([PLAN_DOC, SPEC_DOC], sorted(stored["A"]))
+        self.assertIn(other_plan, stored["Lexer"])
 
 
 OPUS = {"harness": "claude", "models": ["claude-opus-5-5"]}

@@ -7,14 +7,15 @@ import unittest
 from tests.support import SKILL_DIR
 
 SKILL_PATH = os.path.join(SKILL_DIR, "SKILL.md")
+INTEGRATION_PATHS = tuple(os.path.join(SKILL_DIR, "integrations", name) for name in ("superpowers.md", "mattpocock.md"))
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)", re.IGNORECASE)
-HOURS_FLOW_TERMS = ("taskHours", "deliveredHours", "hoursBasis", "unitKeys", "started", "adapters", "hours sub-agent",
-                    "sources.adapter", "hindsight")
+HOURS_FLOW_TERMS = ("`plan.taskHours`", "`plan.deliveredHours`", "`plan.hoursBasis`", "`unitKeys`", "`started`", "`adapters`",
+                    "`sources.adapter`", "`hoursBasis: \"hindsight\"`")
 
 
-def skill_text():
-    with open(SKILL_PATH, encoding="utf-8") as handle:
+def skill_text(path=SKILL_PATH):
+    with open(path, encoding="utf-8") as handle:
         return handle.read()
 
 
@@ -24,13 +25,14 @@ class SkillDocTest(unittest.TestCase):
         missing = [term for term in HOURS_FLOW_TERMS if term not in text]
         self.assertEqual([], missing)
 
-    def test_skill_md_links_resolve(self):
+    def test_skill_md_and_integration_links_resolve(self):
         broken = []
-        for target in LINK.findall(skill_text()):
-            if EXTERNAL.match(target):
-                continue
-            if not os.path.exists(os.path.join(SKILL_DIR, target.split("#")[0])):
-                broken.append(target)
+        for path in (SKILL_PATH, *INTEGRATION_PATHS):
+            for target in LINK.findall(skill_text(path)):
+                if EXTERNAL.match(target):
+                    continue
+                if not os.path.exists(os.path.join(os.path.dirname(path), target.split("#")[0])):
+                    broken.append(target)
         self.assertEqual([], broken)
 
 

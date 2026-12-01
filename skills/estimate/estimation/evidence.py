@@ -1,14 +1,16 @@
 """The C3 evidence rule shared by `git-stats`, `match-sessions` and `collect`: what ties a commit or a prompt to a feature.
 
 A feature claims the commits that change one of its docs, followed back through their moves and copies, and the commits a checker
-accepted for it (given by full hash, each reachable from HEAD). An id never ties a commit: the commits whose message (subject or
+accepted for it (given by full hash, each held by HEAD, a worktree HEAD, a local branch or a remote-tracking ref). An id never ties
+a commit: the commits whose message (subject or
 body) names the feature's own id (the `task_ids` boundary rule, in any case) and that no feature claims are only its candidates,
 for a checker to accept or reject by the feature's name and description (`test(e2e): …` names the id `e2e` but is other work).
 So are the unclaimed commits made since `files_since` that touch one of the feature's related files (`files`, the non-Markdown files
 its docs link). A related file is never evidence for a prompt: one shared source file is named and written by every feature that
 touches it, and a feature still missing from the store would not take its share. Task IDs find no commit, since every plan reuses
 `BE-1`; only `init`, which sees every feature at once, gives them as evidence for prompts, `collect` gives none. A prompt is
-evidence for the features its text names (a doc path, a doc basename or a task ID), else for the feature(s) with the most claimed
+evidence for the features its text names (a doc path, a doc basename or a task ID; the docs an adapter reads only by their path:
+`spec.md` is the name of every spec), else for the feature(s) with the most claimed
 commits authored while it ran (from its submission to its last reply). A prompt is also evidence for the features whose docs its
 tool calls, or those of the sub-agents that started under it, wrote (never task IDs, and never a doc only read). A name, task ID
 or commit that more than one feature claims ties nothing to any of them: a task ID two plans list, or a commit that archives two
@@ -35,7 +37,7 @@ REASON_SEPARATOR = "; "
 FOLLOWS_PROMPT = "follows prompt %d"
 BEFORE_PROMPT = "before prompt %d"
 NO_DEFAULT_BRANCH = "no default branch: branch commits are not candidates"
-UNREACHABLE_COMMIT = "commit '%s' of '%s' is not a full hash of a commit reachable from HEAD"
+UNREACHABLE_COMMIT = "commit '%s' of '%s' is not a full hash of a commit that HEAD, a worktree, a branch or a remote-tracking ref holds"
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,8 @@ class FeatureClaim:
     moment from which commits touching them are candidates (None: none are). `ledger` holds the full hashes an adapter's own records
     name (a hash git no longer holds is dropped, never an error), `window` the commits an adapter proposes as candidates, and
     `branch_since` (None: no branch candidates) the moment from which the commits of the current branch, off the default branch,
-    are candidates."""
+    are candidates. `path_only` holds the docs a prompt names only by their full path (an adapter's documents, whose basenames such
+    as `spec.md` repeat in every feature)."""
     name: str
     docs: tuple
     task_ids: tuple
@@ -56,6 +59,7 @@ class FeatureClaim:
     ledger: tuple = ()
     window: tuple = ()
     branch_since: Optional[datetime] = None
+    path_only: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -151,14 +155,16 @@ def feature_commits(history, features, drop_unreachable=False, follow=None):
     owners = _sole_owners(claims)
     claimed = {commit_hash for hashes in claims.values() for commit_hash in hashes}
     shared = [commit for commit in commits if commit.hash in claimed and commit.hash not in owners]
-    branch, notes = {}, []
+    branch, notes, by_since = {}, [], {}
     for feature in features:
         branch[feature.name] = set()
         if feature.branch_since is not None:
             if history.default_branch() is None:
                 notes.append(NO_DEFAULT_BRANCH)
             else:
-                branch[feature.name] = {commit.hash for commit in history.branch_commits(feature.branch_since)}
+                if feature.branch_since not in by_since:
+                    by_since[feature.branch_since] = {commit.hash for commit in history.branch_commits(feature.branch_since)}
+                branch[feature.name] = by_since[feature.branch_since]
     return FeatureCommits({feature.name: [commit for commit in commits if owners.get(commit.hash) == feature.name]
                            for feature in features},
                           shared,
@@ -204,11 +210,16 @@ def prompt_under(prompt_starts, started_at):
     return max(bisect_right(prompt_starts, started_at) - 1, 0)
 
 
+def _needles(feature):
+    """What names a feature in a prompt or a written path: its docs, and the basenames of those that are not `path_only`."""
+    return [*feature.docs, *(os.path.basename(doc) for doc in feature.docs if doc not in feature.path_only)]
+
+
 class Evidence:
     """The evidence of `features` (FeatureClaim list) given their commits' author times (`authored`: {feature name: {hash: time}})."""
 
     def __init__(self, features, authored):
-        self._names = _sole_owners({feature.name: [*feature.docs, *map(os.path.basename, feature.docs)] for feature in features})
+        self._names = _sole_owners({feature.name: _needles(feature) for feature in features})
         self._task_ids = _sole_owners({feature.name: feature.task_ids for feature in features})
         self._find_task_ids = finder(list(self._task_ids))
         times = {commit_hash: moment for found in authored.values() for commit_hash, moment in found.items()}

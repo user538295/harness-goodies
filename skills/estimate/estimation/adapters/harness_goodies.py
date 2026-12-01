@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 
 from estimation.adapters.base import FeatureSet, HoursSource, Reading, SetsResult, Unit
-from estimation.doc_text import HOURS_DECIMALS, HOURS_LINE, link_target
+from estimation.doc_text import HOURS_DECIMALS, HOURS_LINE, link_target, unique_keys
 from estimation.task_section import read_task_section
 
 NAME = "harness-goodies"
@@ -72,11 +72,18 @@ def _parsed(path, match, text):
                        heading and _title(heading))
 
 
+def _inside_file(root, path):
+    """Whether the project-relative `path` is a regular file whose real path (links followed) lies under the real project `root`."""
+    full = os.path.realpath(os.path.join(root, *path.split("/")))
+    return os.path.commonpath([full, root]) == root and os.path.isfile(full)
+
+
 def _planning_docs(project, paths):
     docs = []
+    root = os.path.realpath(project.root)
     for path in sorted(paths):
         match = PLANNING_NAME.search(posixpath.basename(path))
-        if match is None or not os.path.isfile(os.path.join(project.root, *path.split("/"))):
+        if match is None or not _inside_file(root, path):
             continue
         docs.append(_parsed(path, match, project.read_text(path)))
     return docs
@@ -129,15 +136,6 @@ def _grouped(docs):
     return groups
 
 
-def _unit_keys(ids):
-    """One key per id: the id, a repeated one numbered `-2`, `-3`, … so keys stay unique."""
-    seen, keys = {}, []
-    for unit_id in ids:
-        seen[unit_id] = seen.get(unit_id, 0) + 1
-        keys.append(unit_id if seen[unit_id] == 1 else "%s-%d" % (unit_id, seen[unit_id]))
-    return keys
-
-
 def _identity(task, position):
     """(id, title) of a task: from the `#### Task <id> — <title>` heading above its box, else from the first `[A-Z]+-\\d+` token of
     its line, else its 1-based position (display only)."""
@@ -155,7 +153,7 @@ def _units(section):
     column-0 box or heading), so plan-maker's `**Estimate** · <n>h` line and create-tasks' indented `- <Layer> · <n>h` line both
     attach to their own task, and a box line that ends in `· <n>h` carries its own."""
     identities = [_identity(task, position) for position, task in enumerate(section.tasks, 1)]
-    keys = _unit_keys(unit_id for unit_id, _ in identities)
+    keys = unique_keys([unit_id for unit_id, _ in identities])
     units = []
     for task, (unit_id, title), key in zip(section.tasks, identities, keys):
         hours = HOURS_LINE.search("\n".join(task.block))

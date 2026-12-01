@@ -1,5 +1,5 @@
 """Text rules of planning documents that several estimation modules share and that import nothing else of the package: the `· <n>h`
-estimate line, the rounding of summed hours and the resolution of a link to a document."""
+estimate line, the rounding of summed hours, the unique keys of units and the resolution of a link to a document."""
 import posixpath
 import re
 
@@ -15,3 +15,17 @@ def link_target(folder, value, paths, by_name):
         if candidate in paths:
             return candidate
     return by_name.get((folder, posixpath.basename(value)))
+
+
+def unique_keys(bases):
+    """One key per base: the base itself, a repeated one numbered `-2`, `-3`, … skipping every key another unit's own base already is,
+    so inserting a duplicate never takes the key of a unit that already has hours."""
+    reserved, taken, keys = set(bases), set(), []
+    for base in bases:
+        key, number = base, 1
+        while key in taken or (number > 1 and key in reserved):
+            number += 1
+            key = "%s-%d" % (base, number)
+        taken.add(key)
+        keys.append(key)
+    return keys

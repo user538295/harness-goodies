@@ -54,7 +54,7 @@ class Registry:
                           tuple(rest), tuple(missing))
 
 
-def build_adapters(project, skill_dir, user_profiles):
+def build_adapters(skill_dir, user_profiles):
     """The registry of a run: the presets of `skill_dir`/adapters sorted by name, then the `user_profiles` (the raw `adapters` list
     of the project's estimation.json, or None; one with a preset's name replaces it in place), the harness-goodies adapter last."""
     loaded = load_profiles(os.path.join(skill_dir, PRESET_FOLDER), user_profiles)

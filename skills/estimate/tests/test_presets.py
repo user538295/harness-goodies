@@ -6,7 +6,7 @@ import shutil
 import unittest
 
 from estimation.adapters import build_adapters
-from estimation.adapters.globs import glob_to_regex
+from estimation.adapters.globs import Glob
 from estimation.adapters.profile_adapter import ProfileAdapter
 from estimation.adapters.profiles import load_profiles
 from estimation.environment import run_process
@@ -25,7 +25,7 @@ class PresetTestCase(ProjectTestCase):
         super().setUp()
         self.project = Project(self.root, run_process)
         self.history = GitHistory(self.root, run_process)
-        self.registry = build_adapters(self.project, SKILL_DIR, None)
+        self.registry = build_adapters(SKILL_DIR, None)
         self.superpowers = self.preset("superpowers")
         self.mattpocock = self.preset("mattpocock")
 
@@ -63,7 +63,8 @@ class SuperpowersTest(PresetTestCase):
         self.assertEqual((), result.missing)
 
     def test_superpowers_files_lists_become_related_files(self):
-        self.assertEqual(("src/tokens.py", "tests/test_tokens.py", "src/grammar.py", "tests/test_grammar.py"), self.reading().files)
+        self.assertEqual(("src/tokens.py", "tests/test_tokens.py", "src/grammar.py", "src/legacy.py", "tests/test_grammar.py"),
+                         self.reading().files)
 
     def test_superpowers_task_with_every_box_ticked_is_done_without_a_ledger(self):
         path = self.path(PLAN)
@@ -153,12 +154,13 @@ class RegistryTest(PresetTestCase):
 
 
 class IntegrationSnippetTest(unittest.TestCase):
-    QUOTED_PATH = re.compile(r"(?<![\w/.-])((?:\.scratch|docs/superpowers)/[^\s`'\"]*\.md)")
+    QUOTED_PATH = re.compile(r"(?<![\w/.-])((?:\.scratch|docs/superpowers)/[^\s`'\"]*\.md|\.superpowers/sdd/[^\s`'\"]*/progress\.md)")
     PLACEHOLDER = re.compile(r"<[^>]+>")
 
     def test_integration_snippet_paths_match_the_presets(self):
         loaded = load_profiles(os.path.join(SKILL_DIR, "adapters"), None)
-        patterns = [glob_to_regex(doc.glob) for profile in loaded.profiles for doc in profile.docs]
+        patterns = [Glob(doc.glob) for profile in loaded.profiles for doc in profile.docs]
+        patterns += [Glob(profile.done.ledger.glob) for profile in loaded.profiles if profile.done.ledger]
         for name in ("superpowers", "mattpocock"):
             with open(os.path.join(SKILL_DIR, "integrations", name + ".md"), encoding="utf-8") as handle:
                 text = handle.read()

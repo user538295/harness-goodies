@@ -2,15 +2,22 @@
 front-matter links and by a shared first heading, never by links in the text) and whether its task list is all ticked. Inside git
 the docs are the tracked and untracked-not-ignored files; outside git a walk that skips hidden and dependency folders. Counts come
 from the Python task-section parser."""
+import json
 import os
 import unittest
+from types import SimpleNamespace
 
+from estimation.adapters import Registry
 from estimation.adapters.base import SetsResult
-from estimation.doc_sets import listed
+from estimation.adapters.harness_goodies import HarnessGoodiesAdapter
+from estimation.adapters.profile_adapter import ProfileAdapter
+from estimation.adapters.profiles import load_profiles
+from estimation.doc_sets import doc_sets, listed
 from estimation.environment import run_process
 from estimation.git_history import GitHistory
 from estimation.project import Project
-from tests.support import EXIT_BAD_ARGUMENTS, EXIT_OK, ProjectTestCase
+from tests.support import DEFAULT_SCALE, EXIT_BAD_ARGUMENTS, EXIT_OK, SCALE_PATH, ProjectTestCase
+from tests.test_profile_adapter import HEADINGS
 
 BRIEF = """# Feature Brief: Export
 
@@ -275,6 +282,37 @@ class ToolkitSetsTest(ProjectTestCase):
         self.commit("base", {".gitignore": ".scratch/\n"})
         self.assertEqual(["mattpocock"] * 3, [found["adapter"] for found in self.find_sets()["sets"]])
 
+    def test_a_profile_set_without_units_counts_zero_tasks_and_is_not_delivered(self):
+        self.install("superpowers")
+        plan = "docs/superpowers/plans/2026-12-02-empty.md"
+        self.commit("docs", {plan: "# Empty\n\n**Spec:** none\n"})
+        found = self.by_docs(self.find_sets())[plan]
+        self.assertEqual(({"phases": None, "tasks": 0, "completed": 0, "estimatedHours": None}, False),
+                         (found["plan"], found["delivered"]))
+
+    def test_a_set_whose_ticket_cannot_be_read_is_never_delivered(self):
+        self.install("mattpocock")
+        outside = os.path.join(self.base, "outside.md")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("# Out\n\n**Status:** resolved\n")
+        for name in ("01-tokenizer", "02-grammar", "03-error-messages", "04-command-line"):
+            path = ".scratch/parser/issues/%s.md" % name
+            if os.path.exists(self.path(path)):
+                self.write(path, "# %s\n\n**Status:** resolved\n" % name)
+        os.symlink(outside, self.path(".scratch/parser/issues/05-linked.md"))
+        self.commit("docs")
+        found = self.by_docs(self.find_sets())[".scratch/parser/issues/01-tokenizer.md"]
+        self.assertFalse(found["delivered"])
+        self.assertTrue(any("05-linked.md" in line for line in found["missing"]), found["missing"])
+
+    def test_a_plan_doc_is_the_lowest_numbered_ticket_not_the_first_in_text_order(self):
+        self.commit("docs", {".scratch/n/issues/10-ten.md": "# Ten\n\n**Status:** ready-for-agent\n",
+                             ".scratch/n/issues/9-nine.md": "# Nine\n\n**Status:** ready-for-agent\n"})
+        self.install("mattpocock")
+        found = self.by_docs(self.find_sets())[".scratch/n/issues/10-ten.md"]
+        self.assertEqual(".scratch/n/issues/9-nine.md", found["planDoc"])
+        self.assertEqual(["nine", "ten"], found["unitKeys"])
+
     def test_fallback_never_receives_a_path_a_profile_matches(self):
         self.install("mattpocock")
         self.commit("docs", {".scratch/parser/issues/03-write-tasks.md": "## Tasks\n- [x] a\n"})
@@ -287,6 +325,42 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class UnreadablePlanTest(ProjectTestCase):
+    def test_a_plan_that_cannot_be_read_is_reported_once_and_the_set_is_not_delivered(self):
+        project = Project(self.root, run_process)
+        history = SimpleNamespace(files=lambda: ["docs/plans/gone.md"])
+        registry = Registry(HarnessGoodiesAdapter(), [ProfileAdapter(load_profiles("/nonexistent-presets", [HEADINGS]).profiles[0])])
+        (found,) = doc_sets(project, history, registry)["sets"]
+        self.assertEqual((False, 1), (found["delivered"], len(found["missing"])))
+        self.assertIn("cannot read docs/plans/gone.md", found["missing"][0])
+
+
+class ProfileListingTest(ProjectTestCase):
+    """What the folders of a profile add to the listing, and what they never add."""
+
+    TICKETS = {"name": "tickets", "docs": [{"kind": "plan", "glob": "**/tickets/*.md"}],
+               "group": {"by": "path", "pattern": r"^(.*)/tickets/"}, "units": {"kind": "files", "doc": "plan"},
+               "done": {"rule": "status", "statuses": ["done"]}}
+
+    def find_sets(self):
+        self.write(SCALE_PATH, json.dumps({"version": 1, "scale": DEFAULT_SCALE, "adapters": [self.TICKETS]}))
+        result = self.run_estimate("find-sets")
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        return result.json
+
+    def test_a_glob_that_starts_with_a_wildcard_still_lists_ignored_folders(self):
+        self.commit("base", {".gitignore": "out/\n", "README.md": "x\n"})
+        self.write("out/feature/tickets/01-a.md", "# A\n\nStatus: done\n")
+        sets = self.find_sets()["sets"]
+        self.assertEqual([("tickets", ["out/feature/tickets/01-a.md"], True)], [(found["adapter"], found["docs"], found["delivered"]) for found in sets])
+
+    def test_a_listed_ignored_file_that_no_profile_matches_never_reaches_the_fallback(self):
+        self.commit("base", {".gitignore": "out/\n", "README.md": "x\n"})
+        self.write("out/feature/tickets/01-a.md", "# A\n\nStatus: done\n")
+        self.write("out/feature/notes-plan.md", "## Tasks\n- [ ] a\n")
+        self.assertEqual(["tickets"], [found["adapter"] for found in self.find_sets()["sets"]])
+
+
 class StubAdapter:
     """Exposes only the folders it wants listed and a trivial `sets`."""
 
@@ -296,7 +370,7 @@ class StubAdapter:
         self._roots = roots
 
     def matches(self, path):
-        return False
+        return any(path.startswith(root + "/") for root in self._roots if root)
 
     def roots(self):
         return self._roots

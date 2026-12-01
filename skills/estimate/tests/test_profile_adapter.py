@@ -169,6 +169,28 @@ class HeadingUnitsTest(EngineTestCase):
         (unit,) = self.units("%s%s\n- [ ] a\n" % (prefix, "x" * (LINE_SCAN_LIMIT * 2)))
         self.assertEqual(LINE_SCAN_LIMIT - len(prefix), len(unit.title))
 
+    def test_an_unclosed_fence_that_hides_later_tasks_is_a_missing_line(self):
+        self.write("docs/plans/p.md", "# P\n\n### Task 1: A\n\n- [x] a\n\n```text\nsample\n\n### Task 2: B\n\n- [ ] b\n")
+        reading = self.adapter_.read(self.project, None, ("docs/plans/p.md",))
+        self.assertEqual(["1"], [unit.id for unit in reading.units])
+        self.assertEqual(("docs/plans/p.md: an unclosed code fence from line 7 hides the rest of the document",), reading.missing)
+
+    def test_a_plan_that_is_read_completely_is_complete(self):
+        self.write("docs/plans/p.md", PLAN)
+        self.assertTrue(self.adapter_.read(self.project, None, ("docs/plans/p.md",)).complete)
+
+    def test_a_plan_that_cannot_be_read_makes_the_reading_incomplete(self):
+        self.write("docs/plans/p.md", PLAN)
+        reading = self.adapter_.read(self.project, None, ("docs/plans/p.md", "docs/plans/gone.md"))
+        self.assertFalse(reading.complete)
+        self.assertEqual(1, len(reading.missing))
+
+    def test_the_same_task_id_in_two_plans_keeps_two_units(self):
+        self.write("docs/plans/a.md", plan_with((1, "Alpha")))
+        self.write("docs/plans/b.md", plan_with((1, "Beta")))
+        reading = self.adapter_.read(self.project, None, ("docs/plans/a.md", "docs/plans/b.md"))
+        self.assertEqual([("1", "alpha"), ("1", "beta")], [(unit.id, unit.key) for unit in reading.units])
+
     def test_hours_are_none_and_source_is_estimate(self):
         self.write("docs/plans/p.md", PLAN)
         reading = self.adapter_.read(self.project, None, ("docs/plans/p.md",))
@@ -244,6 +266,18 @@ class FileUnitsTest(EngineTestCase):
     def test_duplicate_ticket_titles_get_numbered_keys(self):
         reading = self.read(self.adapter_, **{".scratch/f/issues/01-a.md": ticket("Same"), ".scratch/f/issues/02-b.md": ticket("Same")})
         self.assertEqual(["same", "same-2"], [unit.key for unit in reading.units])
+
+    def test_tickets_are_ordered_by_their_number_not_as_text(self):
+        reading = self.read(self.adapter_, **{".scratch/f/issues/10-b.md": ticket("Ten"), ".scratch/f/issues/9-a.md": ticket("Nine"),
+                                              ".scratch/f/issues/100-c.md": ticket("Hundred"), ".scratch/f/issues/notes.md": ticket("Loose")})
+        self.assertEqual(["Nine", "Ten", "Hundred", "Loose"], [unit.title for unit in reading.units])
+        self.assertEqual(".scratch/f/issues/9-a.md", reading.plan_docs[0])
+
+    def test_a_ticket_that_cannot_be_read_makes_the_reading_incomplete_and_an_excluded_one_does_not(self):
+        self.write(".scratch/f/issues/01-a.md", ticket("A"))
+        self.write(".scratch/f/issues/02-w.md", ticket("W", "wontfix"))
+        self.assertTrue(self.adapter_.read(self.project, None, (".scratch/f/issues/01-a.md", ".scratch/f/issues/02-w.md")).complete)
+        self.assertFalse(self.adapter_.read(self.project, None, (".scratch/f/issues/01-a.md", ".scratch/f/issues/03-gone.md")).complete)
 
     def test_a_brief_among_the_documents_is_never_a_unit_or_a_plan_doc(self):
         reading = self.read(self.adapter_, **{".scratch/f/spec.md": "# Spec\n- [ ] not a unit\n", ".scratch/f/issues/01-a.md": ticket("A")})
@@ -370,6 +404,15 @@ class PathGroupingTest(EngineTestCase):
         self.assertEqual((".scratch/f/issues/01-a.md",), found.docs)
         self.assertEqual(1, len(found.missing))
         self.assertIn("cannot read .scratch/f/issues/02-gone.md", found.missing[0])
+
+    def test_a_set_with_an_unreadable_ticket_is_incomplete_and_the_plan_docs_follow_the_ticket_numbers(self):
+        self.write(".scratch/f/issues/9-a.md", ticket("A"))
+        self.write(".scratch/f/issues/10-b.md", ticket("B"))
+        whole = self.adapter_.sets(self.project, [".scratch/f/issues/10-b.md", ".scratch/f/issues/9-a.md"])
+        self.assertEqual(((".scratch/f/issues/9-a.md", ".scratch/f/issues/10-b.md"), True),
+                         (whole.sets[0].plan_docs, whole.sets[0].complete))
+        broken = self.adapter_.sets(self.project, [".scratch/f/issues/9-a.md", ".scratch/f/issues/11-gone.md"])
+        self.assertFalse(broken.sets[0].complete)
 
     def test_a_path_the_group_pattern_does_not_capture_is_reported_and_belongs_to_no_set(self):
         raw = dict(FILES, group={"by": "path", "pattern": r"^(\.scratch/[^/]+)/issues/0"})
@@ -540,6 +583,36 @@ class HeaderLinkGroupingTest(EngineTestCase):
         (found,) = result.sets
         self.assertEqual(("docs/p.md",), found.docs)
         self.assertIn("outside the project", found.missing[0])
+
+    def test_an_absolute_citation_inside_the_project_names_the_brief_by_its_project_relative_path(self):
+        for value in ("%s/docs/specs/a.md", "`%s/docs/specs/a.md`", "[spec](%s/docs/specs/a.md)"):
+            with self.subTest(value=value):
+                result = self.sets(**{"docs/specs/a.md": "# Spec\n", "docs/plans/p.md": "**Spec:** %s\n" % (value % self.root)})
+                self.assertEqual([(("docs/plans/p.md", "docs/specs/a.md"), ())], [(found.docs, found.missing) for found in result.sets])
+
+    def test_a_citation_with_an_anchor_a_percent_escape_or_a_trailing_note_still_names_its_brief(self):
+        documents = {"docs/specs/a.md": "# Spec\n", "docs/specs/parser design.md": "# Spec\n"}
+        cases = {"docs/specs/a.md#goals": "docs/specs/a.md", "[goals](../specs/a.md#goals)": "docs/specs/a.md",
+                 "[spec](../specs/parser%20design.md)": "docs/specs/parser design.md", "docs/specs/a.md (approved)": "docs/specs/a.md",
+                 "`docs/specs/a.md`, approved": "docs/specs/a.md"}
+        for value, brief in cases.items():
+            with self.subTest(value=value):
+                result = self.sets(**documents, **{"docs/plans/p.md": "**Spec:** %s\n" % value})
+                self.assertEqual([(("docs/plans/p.md", brief), ())], [(found.docs, found.missing) for found in result.sets])
+
+    def test_a_citation_that_holds_no_document_path_is_a_missing_line(self):
+        for value in ("see docs/specs/a.md", "[top](#top)"):
+            with self.subTest(value=value):
+                result = self.sets(**{"docs/specs/a.md": "# Spec\n", "docs/plans/p.md": "**Spec:** %s\n" % value})
+                (found,) = result.sets
+                self.assertEqual(("docs/plans/p.md",), found.docs)
+                self.assertEqual(["docs/plans/p.md: no document path in the citation %s" % value], list(found.missing))
+
+    def test_an_unreadable_plan_makes_its_set_incomplete(self):
+        self.write("docs/plans/p.md", "### Task 1: A\n")
+        (readable,) = self.adapter_.sets(self.project, ["docs/plans/p.md"]).sets
+        (broken,) = self.adapter_.sets(self.project, ["docs/plans/gone.md"]).sets
+        self.assertEqual((True, False), (readable.complete, broken.complete))
 
     def test_a_header_pattern_whose_capture_is_absent_cites_nothing(self):
         raw = dict(HEADINGS, group={"by": "header-link", "pattern": r"^\*\*Spec:\*\*(?:\s*(.+))?$"})

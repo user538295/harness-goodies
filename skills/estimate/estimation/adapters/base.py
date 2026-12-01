@@ -37,13 +37,24 @@ class Reading:
     candidates: tuple[str, ...]  # commits after the last recorded head up to the worktree HEAD
     files: tuple[str, ...]       # related files the documents name
     missing: tuple[str, ...]
+    complete: bool = True        # False when a plan document or ticket of the set could not be read: no `delivered` verdict then
+
+    @property
+    def task_count(self):
+        """The one task count of a read: its units; None when the documents state no units. The own format also gives None for a
+        task section without tasks, a profile read of a plan without units gives 0."""
+        if self.units is None:
+            return None
+        return len(self.units) if self.hours_source is HoursSource.ESTIMATE else len(self.units) or None
 
 
 @dataclass(frozen=True)
 class FeatureSet:
     docs: tuple[str, ...]        # the documents of one feature
     plan_docs: tuple[str, ...]   # the subset that holds the units
-    missing: tuple[str, ...]     # this set's diagnostics (unresolvable links, claim conflicts)
+    missing: tuple[str, ...]     # this set's diagnostics (unresolvable links, unreadable documents); a path that several profiles
+                                 # claim is reported once, in the `missing` of `find-sets`
+    complete: bool = True        # False when a document that holds units could not be read, so its units are not in the set
 
 
 @dataclass(frozen=True)

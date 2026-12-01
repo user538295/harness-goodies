@@ -34,7 +34,8 @@
         "estimatedHours": { "$ref": "#/$defs/nullableAmount" },
         "taskHours": {
           "description": "The estimator's hours of each task unit, by unit key; only features read through an adapter whose documents carry no hours.",
-          "type": "object", "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+          "type": "object", "propertyNames": { "minLength": 1, "pattern": "\\S" },
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
         },
         "deliveredHours": {
           "description": "The estimator's total for the work as delivered; the post-delivery re-size derives `updatedStoryPoints` from it.",
@@ -64,12 +65,12 @@
       "properties": {
         "docs": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
         "files": {
-          "description": "The related files of the feature: the files its docs link (any tracked or untracked-not-ignored file that is not Markdown), root-relative. Commits touching them since the feature began are candidates for its commits; they are no evidence for a prompt.",
+          "description": "The related files of the feature, root-relative: the files its docs link (tracked or untracked-not-ignored, not Markdown) and the files its plans name in their `Files:` lists (these may be Markdown when no feature lists them as a document). Commits touching them since the feature began are candidates for its commits; they are no evidence for a prompt.",
           "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }
         },
         "adapter": {
           "description": "The adapter that read the feature's documents (a single value, not a list).",
-          "type": ["string", "null"]
+          "type": ["string", "null"], "minLength": 1
         },
         "commits": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" } },
         "sessions": { "type": "array", "items": { "$ref": "#/$defs/session" } }

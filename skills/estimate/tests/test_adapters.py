@@ -7,13 +7,16 @@ import os
 import posixpath
 import unittest
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from estimation.adapters import Registry, build_adapters
+from estimation.adapters.reader import AdapterReader
 from estimation.adapters.base import HoursSource
 from estimation.adapters.harness_goodies import PLANNING_NAME, HarnessGoodiesAdapter
 from estimation.adapters.profile_adapter import ProfileAdapter
 from estimation.environment import run_process
 from estimation.errors import EstimateError
+from estimation.git_history import GitHistory
 from estimation.project import Project
 from tests.support import ProjectTestCase
 from tests.test_profile_adapter import FILES, HEADINGS
@@ -81,6 +84,11 @@ class ReadingTest(AdapterTestCase):
         units = self.read("a-tasks.md", "## Tasks\n#### Task 1.1 — Two boxes\n- [ ] a\n- [ ] b\n").units
         self.assertEqual(["1.1", "1.1-2"], [unit.key for unit in units])
 
+    def test_a_task_id_that_collides_with_the_numbered_key_of_a_repeated_one_keeps_its_own_key(self):
+        text = "## Tasks\n\n#### Task T-1 — a\n- [ ] a\n#### Task T-1 — b\n- [ ] b\n#### Task T-1-2 — c\n- [ ] c\n"
+        reading = self.read("a-tasks.md", text)
+        self.assertEqual(["T-1", "T-1-3", "T-1-2"], [unit.key for unit in reading.units])
+
     def test_unit_hours_come_from_the_estimate_line_else_none(self):
         units = self.read("docs/export-plan.md", PLAN_MAKER).units
         self.assertEqual([3.0, None], [unit.hours for unit in units])
@@ -117,6 +125,16 @@ class GroupingTest(AdapterTestCase):
         self.assertEqual([(("docs/x-brief.md", "docs/x-tasks.md"), ("docs/x-tasks.md",)), (("docs/y-plan.md",), ())],
                          [(found.docs, found.plan_docs) for found in result.sets])
         self.assertEqual((), result.missing)
+
+    def test_a_planning_document_that_links_out_of_the_project_is_not_a_set(self):
+        outside = os.path.join(self.base, "outside-tasks.md")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("## Tasks\n- [ ] a\n")
+        os.makedirs(self.path("docs"))
+        os.symlink(outside, self.path("docs/x-tasks.md"))
+        self.write("docs/y-tasks.md", "## Tasks\n- [ ] a\n")
+        result = self.adapter.sets(self.project, ["docs/x-tasks.md", "docs/y-tasks.md"])
+        self.assertEqual([("docs/y-tasks.md",)], [found.docs for found in result.sets])
 
     def test_a_set_carries_its_own_missing_lines(self):
         self.write("a-tasks.md", "---\nplan: gone.md\n---\n## Tasks\n- [ ] a\n")
@@ -186,42 +204,42 @@ class BuildAdaptersTest(ProjectTestCase):
 
     def test_registry_orders_presets_by_name_then_user_profiles(self):
         self.presets(zeta=dict(HEADINGS, name="zeta"), alpha=dict(FILES, name="alpha"))
-        registry = build_adapters(self.project, self.skill, [dict(HEADINGS, name="mine")])
+        registry = build_adapters(self.skill, [dict(HEADINGS, name="mine")])
         self.assertEqual(["alpha", "zeta", "mine"], [adapter.name for adapter in registry.profiles])
         self.assertTrue(all(isinstance(adapter, ProfileAdapter) for adapter in registry.profiles))
         self.assertEqual(("harness-goodies", ()), (registry.fallback.name, registry.warnings))
 
     def test_a_user_profile_with_a_preset_name_replaces_it_in_place(self):
         self.presets(zeta=dict(HEADINGS, name="zeta"), alpha=dict(FILES, name="alpha"))
-        registry = build_adapters(self.project, self.skill, [dict(HEADINGS, name="alpha")])
+        registry = build_adapters(self.skill, [dict(HEADINGS, name="alpha")])
         self.assertEqual(["alpha", "zeta"], [adapter.name for adapter in registry.profiles])
         self.assertEqual(("docs/specs", "docs/plans"), registry.profiles[0].roots())
 
     def test_a_bad_user_profile_warns_and_the_presets_still_work(self):
         self.presets(alpha=dict(FILES, name="alpha"))
-        registry = build_adapters(self.project, self.skill, [dict(HEADINGS, name="bad", group={"by": "nowhere", "pattern": "(x)"})])
+        registry = build_adapters(self.skill, [dict(HEADINGS, name="bad", group={"by": "nowhere", "pattern": "(x)"})])
         self.assertEqual(["alpha"], [adapter.name for adapter in registry.profiles])
         self.assertEqual(1, len(registry.warnings))
         self.assertTrue(registry.warnings[0].startswith("adapters[bad]:"))
 
     def test_no_preset_folder_and_no_user_profiles_leave_only_the_fallback(self):
-        registry = build_adapters(self.project, self.skill, None)
+        registry = build_adapters(self.skill, None)
         self.assertEqual(((), ()), (registry.profiles, registry.warnings))
 
     def test_registry_falls_back_to_the_harness_goodies_adapter_for_unmatched_paths(self):
         self.presets(alpha=dict(FILES, name="alpha"))
-        registry = build_adapters(self.project, self.skill, None)
+        registry = build_adapters(self.skill, None)
         self.assertIs(registry.fallback, registry.adapter_for("docs/a-tasks.md"))
         self.assertEqual("alpha", registry.adapter_for(".scratch/f/issues/01-a.md").name)
 
     def test_a_profile_adapter_beats_the_harness_goodies_name_pattern(self):
-        registry = build_adapters(self.project, self.skill, [HEADINGS, FILES])
+        registry = build_adapters(self.skill, [HEADINGS, FILES])
         for path, name in (("docs/plans/x-release-plan.md", "plans"), (".scratch/f/issues/03-write-tasks.md", "tickets")):
             self.assertIsNotNone(PLANNING_NAME.search(posixpath.basename(path)))
             self.assertEqual(name, registry.adapter_for(path).name)
 
     def test_path_matched_by_two_profiles_goes_to_the_first_and_is_reported(self):
-        registry = build_adapters(self.project, self.skill, [dict(FILES, name="first"), dict(FILES, name="second"), HEADINGS])
+        registry = build_adapters(self.skill, [dict(FILES, name="first"), dict(FILES, name="second"), HEADINGS])
         shared, plan, spec, other = ".scratch/f/spec.md", "docs/plans/p.md", "docs/specs/s.md", "docs/readme.md"
         assignment = registry.assign([shared, plan, spec, other])
         self.assertEqual([("first", (shared,)), ("plans", (plan, spec))],
@@ -231,6 +249,99 @@ class BuildAdaptersTest(ProjectTestCase):
         self.assertIn(shared, assignment.missing[0])
         self.assertIn("first", assignment.missing[0])
         self.assertIn("second", assignment.missing[0])
+
+
+class CountingHistory(GitHistory):
+    """A `GitHistory` that counts how often the project's files are listed."""
+
+    def __init__(self, *arguments):
+        super().__init__(*arguments)
+        self.listings = 0
+
+    def files(self):
+        self.listings += 1
+        return super().files()
+
+
+class ReaderTest(ProjectTestCase):
+    """`AdapterReader.read_set`: one set per document, read from the same listing and grouping for the whole run."""
+
+    PLAN = "# P\n\n**Spec:** docs/specs/a.md\n\n### Task 1: %s\n\n- [x] done\n"
+
+    def setUp(self):
+        super().setUp()
+        self.project = Project(self.root, run_process)
+        self.history = CountingHistory(self.root, run_process)
+        profiles = [HEADINGS, FILES]
+        self.reader = AdapterReader(os.path.join(self.base, "no-presets"), self.project, SimpleNamespace(load=lambda: {"adapters": profiles}),
+                                    self.history)
+
+    def test_a_brief_cited_by_two_plans_is_read_alone_with_the_ambiguity_named(self):
+        self.write("docs/specs/a.md", "# Spec\n")
+        self.write("docs/plans/p.md", self.PLAN % "P")
+        self.write("docs/plans/q.md", self.PLAN % "Q")
+        name, reading = self.reader.read_set("docs/specs/a.md")
+        self.assertEqual(("plans", ("docs/specs/a.md",), None, (), True), (name, reading.docs, reading.units, reading.plan_docs, reading.complete))
+        self.assertEqual(("docs/specs/a.md: cited by several plans (docs/plans/p.md, docs/plans/q.md); read on its own",), reading.missing)
+
+    def test_a_brief_cited_by_one_plan_reads_that_plans_set_and_a_plan_reads_its_own(self):
+        self.write("docs/specs/a.md", "# Spec\n")
+        self.write("docs/plans/p.md", self.PLAN % "P")
+        for document in ("docs/specs/a.md", "docs/plans/p.md"):
+            reading = self.reader.read_set(document)[1]
+            self.assertEqual((("docs/plans/p.md", "docs/specs/a.md"), ["p"]), (reading.docs, [unit.key for unit in reading.units]))
+
+    def test_a_plan_citing_a_shared_brief_reads_its_own_units_only(self):
+        self.write("docs/specs/a.md", "# Spec\n")
+        self.write("docs/plans/p.md", self.PLAN % "P")
+        self.write("docs/plans/q.md", self.PLAN % "Q")
+        reading = self.reader.read_set("docs/plans/q.md")[1]
+        self.assertEqual((("docs/plans/q.md", "docs/specs/a.md"), ["q"]), (reading.docs, [unit.key for unit in reading.units]))
+
+    def test_profile_reading_skips_a_shared_brief_for_the_plan_after_it(self):
+        self.write("docs/specs/a.md", "# Spec\n")
+        self.write("docs/plans/p.md", self.PLAN % "P")
+        self.write("docs/plans/q.md", self.PLAN % "Q")
+        reading = self.reader.profile_reading(["docs/specs/a.md", "docs/plans/q.md"])
+        self.assertEqual(("docs/plans/q.md",), reading.plan_docs)
+        self.assertEqual("docs/specs/a.md", self.reader.profile_reading(["docs/specs/a.md"]).docs[0])
+        self.assertIsNone(self.reader.profile_reading(["notes/x-tasks.md"]))
+
+    def test_the_project_is_listed_and_grouped_once_however_many_sets_are_read(self):
+        self.write("docs/plans/p.md", "# P\n\n### Task 1: P\n")
+        self.write("docs/plans/q.md", "# Q\n\n### Task 1: Q\n")
+        self.commit("plans")
+        for document in ("docs/plans/p.md", "docs/plans/q.md", "docs/plans/p.md"):
+            self.reader.read_set(document)
+        self.assertEqual(1, self.history.listings)
+
+    def test_a_set_is_made_of_the_paths_assigned_to_its_adapter_only(self):
+        wide = {"name": "wide", "docs": [{"kind": "brief", "glob": "docs/**/*.md"}, {"kind": "plan", "glob": "docs/**/*.md"}],
+                "group": {"by": "path", "pattern": r"^(docs)/"}, "units": {"kind": "files", "doc": "plan"},
+                "done": {"rule": "status", "statuses": ["done"]}}
+        reader = AdapterReader(os.path.join(self.base, "no-presets"), self.project, SimpleNamespace(load=lambda: {"adapters": [HEADINGS, wide]}),
+                               self.history)
+        self.write("docs/plans/p.md", self.PLAN % "P")
+        self.write("docs/notes/n.md", "# Note\n")
+        self.commit("docs")
+        name, reading = reader.read_set("docs/notes/n.md")
+        self.assertEqual(("wide", ("docs/notes/n.md",)), (name, reading.docs))
+
+    def test_a_listing_that_fails_is_a_missing_line_of_the_reading(self):
+        broken = SimpleNamespace(files=lambda: (_ for _ in ()).throw(EstimateError("git ls-files failed: bad")))
+        reader = AdapterReader(os.path.join(self.base, "no-presets"), self.project, SimpleNamespace(load=lambda: {"adapters": [HEADINGS]}), broken)
+        self.write("docs/plans/p.md", self.PLAN % "P")
+        reading = reader.read_set("docs/plans/p.md")[1]
+        self.assertEqual(["p"], [unit.key for unit in reading.units])
+        self.assertIn("git ls-files failed: bad", reading.missing)
+
+    def test_the_fallback_reads_the_document_alone_and_a_profile_with_no_units_counts_zero_tasks(self):
+        self.write("docs/a-tasks.md", "## Tasks\n- [x] a\n")
+        self.write("docs/plans/empty.md", "# Nothing\n")
+        name, reading = self.reader.read_set("docs/a-tasks.md")
+        self.assertEqual(("harness-goodies", ("docs/a-tasks.md",)), (name, reading.docs))
+        reading = self.reader.read_set("docs/plans/empty.md")[1]
+        self.assertEqual((0, 0), (reading.task_count, reading.completed))
 
 
 class ProjectReadTextTest(ProjectTestCase):

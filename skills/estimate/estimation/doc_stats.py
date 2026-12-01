@@ -6,7 +6,7 @@ def doc_stats(reader, stored):
     """The `doc-stats` object of the document at the stored path `stored`."""
     _, reading = reader.read_set(stored)
     units = reading.units or ()
-    return {"phases": reading.phases, "tasks": len(units) or None, "completed": reading.completed,
+    return {"phases": reading.phases, "tasks": reading.task_count, "completed": reading.completed,
             "estimatedHours": reading.doc_hours, "missing": list(reading.missing), "adapter": reading.adapter,
             "set": list(reading.docs),
             "units": [{"id": unit.id, "key": unit.key, "title": unit.title, "done": unit.done, "hours": unit.hours}

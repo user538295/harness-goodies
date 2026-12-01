@@ -23,6 +23,18 @@ class Task:
     block: tuple[str, ...] = field(default=(), compare=False)
 
 
+@dataclass
+class _OpenTask:
+    """A task whose block is still growing."""
+    title: str
+    done: bool
+    heading: str | None
+    block: list
+
+    def closed(self):
+        return Task(self.title, self.done, self.heading, tuple(self.block))
+
+
 @dataclass(frozen=True)
 class TaskSection:
     phases: int | None
@@ -45,12 +57,12 @@ def read_task_section(text: str) -> TaskSection | None:
     block_tasks = 0
     tasks = []
     heading = None
-    open_task = None  # [title, done, heading, block lines] of the task whose block is still growing
+    open_task = None
 
     def close():
         nonlocal open_task
         if open_task is not None:
-            tasks.append(Task(open_task[0], open_task[1], open_task[2], tuple(open_task[3])))
+            tasks.append(open_task.closed())
             open_task = None
 
     for line in _lines(text):
@@ -72,13 +84,13 @@ def read_task_section(text: str) -> TaskSection | None:
         match = TASK_LINE.match(line)
         if match:
             close()
-            open_task = [line[TASK_TITLE_START:].strip(), match.group(1) != " ", heading, [line]]
+            open_task = _OpenTask(line[TASK_TITLE_START:].strip(), match.group(1) != " ", heading, [line])
             block_tasks += 1
         elif HEADING.match(line):
             close()
             heading = line
         elif open_task is not None:
-            open_task[3].append(line)
+            open_task.block.append(line)
     close()
     if not has_section:
         return None

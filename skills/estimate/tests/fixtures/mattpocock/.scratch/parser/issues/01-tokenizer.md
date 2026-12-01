@@ -6,5 +6,5 @@
 
 **Status:** resolved
 
-- [x] Numbers are tokens
-- [x] Operators are tokens
+- [ ] Numbers are tokens
+- [ ] Operators are tokens

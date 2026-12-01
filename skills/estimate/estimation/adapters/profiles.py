@@ -7,6 +7,10 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
+from estimation.adapters.globs import GLOB_MAX_LENGTH
+from estimation.adapters.harness_goodies import NAME as FALLBACK_NAME
+from estimation.adapters.regex_check import has_nested_quantifier
+
 PATTERN_MAX_LENGTH = 200
 DOC_KINDS = ("brief", "plan")
 OWNER_PLAN_PATH = "plan-path"
@@ -128,8 +132,10 @@ def _pattern(value, field, groups=0):
         _fail(field, "pattern is longer than %d characters" % PATTERN_MAX_LENGTH)
     try:
         compiled = re.compile(value)
-    except re.error as error:
+    except (re.error, OverflowError) as error:
         _fail(field, "invalid regex: %s" % error)
+    if has_nested_quantifier(value):
+        _fail(field, "a repeated group holds a quantifier or an alternative, which can backtrack without end")
     if compiled.groups < groups:
         _fail(field, "needs at least %d capture group%s" % (groups, "" if groups == 1 else "s"))
     return value
@@ -137,6 +143,8 @@ def _pattern(value, field, groups=0):
 
 def _glob(value, field):
     _text(value, field)
+    if len(value) > GLOB_MAX_LENGTH:
+        _fail(field, "glob is longer than %d characters" % GLOB_MAX_LENGTH)
     parts = value.split("/")
     if value.startswith("/") or "\\" in value or re.match(r"^[A-Za-z]:", value) or ".." in parts:
         _fail(field, "must be a relative path without '..'")
@@ -207,6 +215,8 @@ def _done(value):
 def _profile(raw):
     _object(raw, "", ("name", "docs", "group", "units", "done", "files"))
     name = _text(raw.get("name"), "name")
+    if name == FALLBACK_NAME:
+        _fail("name", "%r is the name of the built-in adapter" % name)
     files = None
     if "files" in raw:
         _object(raw["files"], "files", ("pattern",))

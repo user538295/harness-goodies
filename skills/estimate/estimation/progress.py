@@ -1,35 +1,55 @@
 """Where a feature stands, as pure functions of its counts (`collect` wires them to the stored feature). A feature read through a
-profile adapter (`profile=True`: estimator hours, units that are done by the toolkit's own record) starts with its first done unit,
-is delivered when every unit is done, and is never lowered once delivered, because a deleted ledger leaves its units unticked. An
-own-format feature follows the ticks of its task section."""
+profile adapter (estimator hours, units that are done by the toolkit's own record) starts with its first done unit, is delivered when
+every unit is done and every document of the set was read, and is never lowered once delivered, because a deleted ledger leaves its
+units unticked. An own-format feature follows the ticks of its task section."""
 from estimation.features import DELIVERED, ESTIMATED, IN_PROGRESS
+from estimation.store import DATA_FOLDER
 
 
-def work_started(changes, docs):
-    """Whether any of the claimed commits (`changes`: their CommitChanges) changes a file that is not one of the feature's `docs`:
-    commits that change only the plan, the spec or the tickets are planning, never work."""
+def _planning(path, docs, recognized):
+    """Whether `path` is planning, not work: one of `docs`, a path `recognized` as an adapter's document, or an estimate file."""
+    return path in docs or recognized(path) or path == DATA_FOLDER or path.startswith(DATA_FOLDER + "/")
+
+
+def work_started(changes, docs, recognized):
+    """Whether any of the claimed commits (`changes`: their CommitChanges) changes a file that is no planning document: none of
+    `docs` (the documents of every stored feature), no path `recognized` (a function of a path) as a document of an adapter's set,
+    nothing under the estimate folder. Commits that change only plans, specs, tickets and estimates are planning, never work."""
     documents = set(docs)
-    return any(change.path not in documents for commit in changes for change in commit.files)
+    return any(not _planning(change.path, documents, recognized) for commit in changes for change in commit.files)
 
 
-def next_status(status, completed, tasks, *, profile, started=False):
-    """The status after `completed` of `tasks` units are done: forward only for a profile feature, which also starts when `started`
-    (a claimed commit changed a file outside its documents); an own-format feature takes the ticks as they are (counts the
-    document does not give leave the status as it is)."""
-    if profile and status == DELIVERED:
+def _counted(completed, tasks):
+    """Whether the document gives both counts."""
+    return tasks is not None and completed is not None
+
+
+def document_status(status, completed, tasks):
+    """The status of an own-format feature, which takes the ticks as they are (counts the document does not give leave the status
+    as it is)."""
+    if not _counted(completed, tasks):
         return status
-    if tasks is not None and completed is not None and completed == tasks and (tasks or not profile):
+    if completed == tasks:
         return DELIVERED
-    if tasks is not None and completed is not None and completed:
-        return IN_PROGRESS
-    return IN_PROGRESS if profile and started and status == ESTIMATED else status
+    return IN_PROGRESS if completed else status
 
 
-def needs_resize(status, updated_story_points, completed, tasks, *, profile):
-    """Whether the feature was delivered and has no size after delivery yet: a profile feature by its stored `status` (the live
-    units may be gone with the ledger), an own-format feature by its ticks (every task ticked)."""
-    if updated_story_points is not None:
-        return False
-    if profile:
-        return status == DELIVERED
-    return tasks is not None and completed is not None and completed == tasks
+def profile_status(status, completed, tasks, *, started, complete):
+    """The status of a feature read through a profile adapter, forward only: in progress with its first done unit, or when `started`
+    (a claimed commit changed a file outside its documents), delivered when every unit is done and the set was read `complete`."""
+    if status == DELIVERED:
+        return status
+    if _counted(completed, tasks) and completed:
+        return DELIVERED if completed == tasks and complete else IN_PROGRESS
+    return IN_PROGRESS if started and status == ESTIMATED else status
+
+
+def document_needs_resize(updated_story_points, completed, tasks):
+    """Whether an own-format feature has every task ticked and no size after delivery yet."""
+    return updated_story_points is None and _counted(completed, tasks) and completed == tasks
+
+
+def profile_needs_resize(status, updated_story_points):
+    """Whether a profile feature was delivered, by its stored `status` (the live units may be gone with the ledger), and has no size
+    after delivery yet."""
+    return updated_story_points is None and status == DELIVERED

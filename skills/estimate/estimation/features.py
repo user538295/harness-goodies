@@ -5,7 +5,10 @@ plain JSON data; paths arrive already in their stored form, and each stored feat
 import json
 import math
 import re
+from dataclasses import dataclass
+from typing import Optional
 
+from estimation.adapters.harness_goodies import NAME as OWN_FORMAT_ADAPTER
 from estimation.doc_text import HOURS_DECIMALS
 from estimation.errors import ArgumentError, EstimateError
 from estimation.naming import slug
@@ -248,9 +251,19 @@ def _text(value):
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
-def _target(features, entry):
-    """The one feature sharing a doc with the entry, else the one of the same name, else None (a new feature)."""
-    docs = set(entry.get("sources", {}).get("docs", []))
+@dataclass(frozen=True)
+class DocSet:
+    """What an adapter reads in the documents of a `save`: `plan_docs`, the documents that hold its units (a brief never does: it can
+    be shared by several plans), and `unit_keys`, the keys of its units (None: it does not say)."""
+    plan_docs: tuple
+    unit_keys: Optional[tuple] = None
+
+
+def _target(features, entry, doc_set):
+    """The one feature sharing a doc with the entry, else the one of the same name, else None (a new feature). When an adapter reads
+    the entry's documents (`doc_set`), only the plan documents of its set count as shared: a brief cited by several plans never
+    decides which feature an entry belongs to."""
+    docs = set(entry.get("sources", {}).get("docs", []) if doc_set is None else doc_set.plan_docs)
     sharing = [feature for feature in features if docs.intersection(feature["sources"]["docs"])]
     if len(sharing) > 1:
         raise EstimateError("the entry's sources.docs matches %d features: %s" % (len(sharing), files_of(sharing)))
@@ -265,17 +278,19 @@ def _target(features, entry):
 class Upsert:
     """One `save`: applies the entry to its target feature in `document` and collects the warnings of ignored values."""
 
-    def __init__(self, document, entry, today, unit_keys=None):
-        """`unit_keys(docs)` gives the keys of the units the adapter reads in `docs`, None when no adapter reads them."""
+    def __init__(self, document, entry, today, doc_set=None):
+        """`doc_set(docs)` gives the `DocSet` of the documents an adapter with estimator hours reads in `docs`, None when none does
+        (the own format carries its hours in its documents)."""
         self.document = document
         self.entry = entry
         self.today = today
-        self.unit_keys = unit_keys
+        self.doc_set = doc_set
+        self._sets = {}
         self.warnings = []
 
     def apply(self):
         entry = self.entry
-        feature = _target(self.document["features"], entry)
+        feature = _target(self.document["features"], entry, self._read_docs(entry.get("sources", {}).get("docs", [])))
         is_new = feature is None
         before = None if is_new else (feature["name"], _id_form(feature[ID_KEY]))
         if is_new and (not entry.get("name") or "description" not in entry):
@@ -286,6 +301,7 @@ class Upsert:
             feature = new_feature(entry["name"], entry["description"], entry[EFFORT_KEY])
         frozen = feature["status"] in FROZEN_STATUSES
         delivered_size_set = feature["updatedStoryPoints"] is not None
+        sized = feature["storyPoints"] is not None
         kept_effort = feature.get(EFFORT_KEY) if self._ignores_its_sizes(feature, frozen) else None
         for key in REPLACED_KEYS:
             if key in entry:
@@ -297,7 +313,7 @@ class Upsert:
         self._id(feature)
         self._sizes(feature, frozen)
         if "plan" in entry:
-            self._plan(feature, frozen, delivered_size_set)
+            self._plan(feature, frozen, delivered_size_set, sized)
         self._sources(feature)
         self._usage(feature)
         self._check_unique(feature, before)
@@ -364,9 +380,11 @@ class Upsert:
             elif value != feature["updatedStoryPoints"]:
                 self._ignore(feature, "updatedStoryPoints", value, "a set after-delivery size is never changed")
 
-    def _plan(self, feature, frozen, delivered_size_set):
-        """Merges the entry's plan; hours the feature froze are ignored with a warning, and `estimatedHours` follows the task hours
-        (over the units the adapter reads, else the stored keys) until the feature is frozen with its size."""
+    def _plan(self, feature, frozen, delivered_size_set, sized):
+        """Merges the entry's plan. Hours the feature froze are ignored with a warning: stored `taskHours` keys once it is frozen, a
+        given `estimatedHours` of an estimator-hours feature once it is frozen or sized, `hoursBasis` once it has a size, and
+        `deliveredHours` once the after-delivery size is set. `estimatedHours` follows the task hours over the units an adapter reads
+        until the feature is frozen with its size; an own-format feature keeps the hours its documents carry."""
         plan, given = feature["plan"], dict(self.entry["plan"])
         task_hours = given.get(TASK_HOURS_KEY)
         if task_hours and frozen:
@@ -374,20 +392,42 @@ class Upsert:
             for key in [key for key in task_hours if key in kept]:
                 self._warn_frozen_hours(feature, key)
             given[TASK_HOURS_KEY] = {key: value for key, value in task_hours.items() if key not in kept}
+        if given.get("estimatedHours") is not None and (frozen or sized) and self._estimator_hours(feature):
+            self._ignore_plan_value(feature, given, "estimatedHours", "frozen since the feature is %s" % (
+                feature["status"] if frozen else "sized"))
+        if given.get(HOURS_BASIS_KEY) is not None and sized:
+            self._ignore_plan_value(feature, given, HOURS_BASIS_KEY, "the feature already has an estimate")
         if given.get(DELIVERED_HOURS_KEY) is not None and delivered_size_set:
-            self.warnings.append("%s %s ignored for '%s': a set after-delivery size is never changed (kept %s)" % (
-                DELIVERED_HOURS_KEY, _text(given.pop(DELIVERED_HOURS_KEY)), feature["name"], _text(plan.get(DELIVERED_HOURS_KEY))))
+            self._ignore_plan_value(feature, given, DELIVERED_HOURS_KEY, "a set after-delivery size is never changed")
         merge_plan(plan, given)
-        if task_hours and not frozen:
-            keys = self._unit_keys(feature)
-            plan["estimatedHours"] = plan_total(plan[TASK_HOURS_KEY], list(plan[TASK_HOURS_KEY]) if keys is None else keys)
+        read = self._read_feature_docs(feature)
+        keys = None if read is None else read.unit_keys
+        if task_hours and not frozen and keys is not None:
+            plan["estimatedHours"] = plan_total(plan[TASK_HOURS_KEY], keys)
 
-    def _unit_keys(self, feature):
-        """The unit keys the adapter reads in the feature's documents (the entry's, then the stored ones); None without any."""
-        if self.unit_keys is None:
+    def _ignore_plan_value(self, feature, given, key, reason):
+        """Drops `key` from the `given` plan values with a warning that names the stored value kept."""
+        self.warnings.append("%s %s ignored for '%s': %s (kept %s)" % (key, _text(given.pop(key)), feature["name"], reason,
+                                                                      _text(feature["plan"].get(key))))
+
+    def _read_docs(self, docs):
+        """The DocSet of `docs` (None without `doc_set` or when no adapter with estimator hours reads them)."""
+        key = tuple(dict.fromkeys(docs))
+        if self.doc_set is None or not key:
             return None
-        docs = [*self.entry.get("sources", {}).get("docs", []), *feature["sources"]["docs"]]
-        return self.unit_keys(list(dict.fromkeys(docs)))
+        if key not in self._sets:
+            self._sets[key] = self.doc_set(list(key))
+        return self._sets[key]
+
+    def _read_feature_docs(self, feature):
+        """The DocSet of the feature's documents (the entry's, then the stored ones)."""
+        return self._read_docs([*self.entry.get("sources", {}).get("docs", []), *feature["sources"]["docs"]])
+
+    def _estimator_hours(self, feature):
+        """Whether the feature's hours come from an estimator: an adapter reads its documents, or the adapter it names is not the
+        harness-goodies format."""
+        adapter = self.entry.get("sources", {}).get(ADAPTER_KEY, feature["sources"].get(ADAPTER_KEY))
+        return self._read_feature_docs(feature) is not None or adapter not in (None, OWN_FORMAT_ADAPTER)
 
     def _warn_frozen_hours(self, feature, key):
         self.warnings.append("%s %s ignored for '%s': frozen since the feature is %s (kept %s)" % (

@@ -2,11 +2,10 @@
 range, held and worktree calls, and the profile adapter's `ledger` done rule. The fixture is the line format of the upstream `task-done`
 script (`base..head` excludes the base, which is the commit before the task)."""
 import os
-import subprocess
 import unittest
 from types import SimpleNamespace
 
-from estimation.adapters.ledger import LEDGER_HASH, LEDGER_HEADER_PREFIX, names_plan, read_ledger
+from estimation.adapters.ledger import LEDGER_HASH, LEDGER_HEADER_PREFIX, LedgerEntry, owned_plan, read_ledger
 from estimation.adapters.profile_adapter import ProfileAdapter
 from estimation.adapters.profiles import load_profiles
 from estimation.environment import run_process
@@ -36,48 +35,64 @@ def line(unit, base, head, suffix=""):
 
 class ReadLedgerTest(unittest.TestCase):
     def test_ledger_line_gives_unit_and_range(self):
-        self.assertEqual({"1": ("a" * 7, "b" * 7)}, read_ledger(line("1", A, B), PATTERN))
+        self.assertEqual([LedgerEntry("1", "a" * 7, "b" * 7)], read_ledger(line("1", A, B), PATTERN))
 
     def test_review_clean_and_parked_suffixes_match(self):
         text = "\n".join([line("1", A, B, ", review clean"), line("2", A, B, ", 2 parked")])
-        self.assertEqual(["1", "2"], list(read_ledger(text, PATTERN)))
+        self.assertEqual(["1", "2"], units(read_ledger(text, PATTERN)))
 
     def test_a_bullet_prefix_on_a_ledger_line_still_matches(self):
-        self.assertEqual(["1", "2"], list(read_ledger("- %s\n  * %s" % (line("1", A, B), line("2", A, B)), PATTERN)))
+        self.assertEqual(["1", "2"], units(read_ledger("- %s\n  * %s" % (line("1", A, B), line("2", A, B)), PATTERN)))
 
     def test_non_complete_lines_are_ignored(self):
         text = "Task 1: started (commits aaaaaaa..bbbbbbb)\nFinal: fix (commits aaaaaaa..bbbbbbb)\nnotes\n"
-        self.assertEqual({}, read_ledger(text, PATTERN))
+        self.assertEqual([], read_ledger(text, PATTERN))
 
     def test_non_hex_or_overlong_hash_is_rejected(self):
         loose = r"^Task (\S+): complete \(commits (\w+)\.\.(\w+)"
         text = "Task 1: complete (commits zzzzzzz..bbbbbbb\nTask 2: complete (commits %s..bbbbbbb\nTask 3: complete (commits aaaaaaa..bbbbbbb" % ("a" * 65)
-        self.assertEqual(["3"], list(read_ledger(text, loose)))
+        self.assertEqual(["3"], units(read_ledger(text, loose)))
         self.assertIsNone(LEDGER_HASH.match("a" * 65))
 
     def test_sha256_length_hashes_are_accepted(self):
         long = "c" * 64
-        self.assertEqual({"1": (long, long)}, read_ledger("Task 1: complete (commits %s..%s)" % (long, long), PATTERN))
+        self.assertEqual([LedgerEntry("1", long, long)], read_ledger("Task 1: complete (commits %s..%s)" % (long, long), PATTERN))
 
     def test_fenced_lines_in_a_ledger_are_ignored(self):
         text = "```\n%s\n```\n%s\n" % (line("1", A, B), line("2", A, B))
-        self.assertEqual(["2"], list(read_ledger(text, PATTERN)))
+        self.assertEqual(["2"], units(read_ledger(text, PATTERN)))
+
+    def test_a_pattern_whose_groups_may_be_absent_skips_the_line_instead_of_raising(self):
+        optional = r"^Task (\S+): complete(?: \(commits ([0-9a-f]{7,64}))?(?:\.\.([0-9a-f]{7,64}))?"
+        text = "Task 1: complete\nTask 2: complete (commits %s\nTask 3: complete (commits %s..%s)\n" % (A[:7], A[:7], B[:7])
+        self.assertEqual([LedgerEntry("3", A[:7], B[:7])], read_ledger(text, optional))
+
+    def test_a_unit_named_twice_keeps_both_ranges_in_file_order(self):
+        text = "\n".join([line("1", A, B), line("2", A, B), line("1", B, A)])
+        self.assertEqual([("1", A[:7], B[:7]), ("2", A[:7], B[:7]), ("1", B[:7], A[:7])], [tuple(entry) for entry in read_ledger(text, PATTERN)])
+
+
+def units(entries):
+    return [entry.unit for entry in entries]
 
 
 class OwnerTest(unittest.TestCase):
     PLAN = "docs/plans/p.md"
 
     def names(self, raw, worktree="/wt", project="/proj"):
-        return names_plan(raw, worktree, project, (self.PLAN,))
+        return owned_plan(raw, worktree, project, (self.PLAN,))
 
     def test_plan_path_marker_and_first_line_match_in_absolute_and_relative_forms(self):
         for raw in ("docs/plans/p.md", "docs/plans/./p.md\n", "/wt/docs/plans/p.md", "/proj/docs/plans/p.md"):
-            self.assertTrue(self.names(raw), raw)
-        self.assertFalse(self.names("docs/plans/q.md"))
-        self.assertFalse(self.names("/elsewhere/docs/plans/p.md"))
+            self.assertEqual(self.PLAN, self.names(raw), raw)
+        self.assertIsNone(self.names("docs/plans/q.md"))
+        self.assertIsNone(self.names("/elsewhere/docs/plans/p.md"))
 
     def test_an_absolute_path_outside_both_roots_matches_an_absolute_plan(self):
-        self.assertTrue(names_plan("/elsewhere/p.md", "/wt", "/proj", ("/elsewhere/p.md",)))
+        self.assertEqual("/elsewhere/p.md", owned_plan("/elsewhere/p.md", "/wt", "/proj", ("/elsewhere/p.md",)))
+
+    def test_the_plan_a_ledger_names_is_the_one_of_several(self):
+        self.assertEqual("docs/plans/b.md", owned_plan("docs/plans/b.md", "/wt", "/proj", ("docs/plans/a.md", "docs/plans/b.md")))
 
 
 class FixtureTest(unittest.TestCase):
@@ -85,7 +100,7 @@ class FixtureTest(unittest.TestCase):
         with open(FIXTURE, encoding="utf-8") as handle:
             text = handle.read()
         self.assertTrue(text.startswith(LEDGER_HEADER_PREFIX))
-        self.assertEqual(["1", "2"], list(read_ledger(text.format(base1=A, head1=B, base2=A, head2=B), PATTERN)))
+        self.assertEqual(["1", "2"], units(read_ledger(text.format(base1=A, head1=B, base2=A, head2=B), PATTERN)))
 
 
 class LedgerRepoTest(ProjectTestCase):
@@ -124,7 +139,7 @@ class LedgerRepoTest(ProjectTestCase):
         base, one, two = self.three_commits()
         with open(FIXTURE, encoding="utf-8") as handle:
             text = handle.read().format(base1=base[:7], head1=one[:7], base2=one[:7], head2=two[:7])
-        self.assertEqual({"1": (base[:7], one[:7]), "2": (one[:7], two[:7])}, read_ledger(text, PATTERN))
+        self.assertEqual([("1", base[:7], one[:7]), ("2", one[:7], two[:7])], [tuple(entry) for entry in read_ledger(text, PATTERN)])
         self.assertEqual([one], self.history.range(base[:7], one[:7]))
 
     def test_range_call_uses_end_of_options(self):
@@ -216,6 +231,61 @@ class LedgerRepoTest(ProjectTestCase):
         reading = self.read()
         self.assertEqual([False, False], [unit.done for unit in reading.units])
         self.assertEqual((), reading.commits)
+
+    def test_a_plan_path_marker_that_links_outside_the_worktree_is_not_read(self):
+        base, one, _ = self.three_commits()
+        self.ledger(line("1", base, one), owner=None, header=LEDGER_HEADER_PREFIX + " docs/superpowers/plans/other.md")
+        outside = os.path.join(self.base, "outside-marker")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write(PLAN_PATH + "\n")
+        os.symlink(outside, os.path.join(self.root, *WORKSPACE.split("/"), "plan-path"))
+        self.assertEqual([False, False], [unit.done for unit in self.read().units])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_a_pipe_named_like_the_ledger_or_its_marker_is_skipped_without_blocking(self):
+        base, one, _ = self.three_commits()
+        self.ledger(line("1", base, one), owner=None)
+        os.remove(os.path.join(self.root, *WORKSPACE.split("/"), "progress.md"))
+        os.mkfifo(os.path.join(self.root, *WORKSPACE.split("/"), "progress.md"))
+        other = ".superpowers/sdd/other"
+        self.ledger(line("1", base, one), owner=None, workspace=other)
+        os.mkfifo(os.path.join(self.root, *other.split("/"), "plan-path"))
+        reading = self.read()
+        self.assertEqual(([True, False], ()), ([unit.done for unit in reading.units], reading.missing))
+
+    def test_a_glob_folder_that_links_out_of_the_worktree_is_not_walked(self):
+        base, one, _ = self.three_commits()
+        elsewhere = os.path.join(self.base, "elsewhere")
+        folder = os.path.join(elsewhere, "sdd", "2026-12-01-parser")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "progress.md"), "w", encoding="utf-8") as handle:
+            handle.write(LEDGER_HEADER_PREFIX + " " + PLAN_PATH + "\n" + line("1", base, one) + "\n")
+        os.symlink(elsewhere, os.path.join(self.root, ".superpowers"))
+        self.assertEqual(([False, False], ()), ([unit.done for unit in self.read().units], self.read().commits))
+
+    def test_a_unit_named_twice_claims_both_ranges_and_the_last_line_decides_the_candidates(self):
+        base, one, two = self.three_commits()
+        self.ledger(line("1", base, one), line("2", one, two), line("1", base, one))
+        reading = self.read()
+        self.assertEqual((one, two), reading.commits)
+        self.assertEqual((), reading.candidates)
+
+    def test_a_task_id_that_two_plans_share_is_done_only_in_the_plan_its_ledger_names(self):
+        base, one, _ = self.three_commits()
+        other = "docs/superpowers/plans/2026-12-02-other.md"
+        self.write(other, PLAN)
+        self.ledger(line("1", base, one))
+        self.write(PLAN_PATH, PLAN)
+        reading = self.adapter.read(self.project, self.history, (PLAN_PATH, other))
+        self.assertEqual([(PLAN_PATH, True), (PLAN_PATH, False), (other, False), (other, False)],
+                         [(path, unit.done) for path, unit in zip((PLAN_PATH, PLAN_PATH, other, other), reading.units)])
+
+    def test_an_unclosed_fence_in_the_ledger_is_reported(self):
+        base, one, _ = self.three_commits()
+        self.ledger(line("1", base, one), "```", line("2", one, one))
+        reading = self.read()
+        self.assertEqual([True, False], [unit.done for unit in reading.units])
+        self.assertEqual(1, len([entry for entry in reading.missing if "unclosed code fence" in entry]))
 
     def test_missing_ledger_is_silent(self):
         self.three_commits()
