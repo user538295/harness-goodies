@@ -165,6 +165,13 @@ class ProjectTestCase(unittest.TestCase):
             handle.write(text)
         return path
 
+    def install(self, fixture):
+        """Copies the tree `tests/fixtures/<fixture>` into the project; returns the project-relative paths of its files."""
+        source = os.path.join(SKILL_DIR, "tests", "fixtures", fixture)
+        shutil.copytree(source, self.root, dirs_exist_ok=True)
+        return sorted(os.path.relpath(os.path.join(folder, name), source).replace(os.sep, "/")
+                      for folder, _, names in os.walk(source) for name in names)
+
     def commit(self, message, files=None, when="2026-10-01T12:00:00+00:00", committed=None):
         """Writes `files` ({relative: text}), commits everything with author date `when` and committer date `committed`
         (default `when`), returns the full hash."""

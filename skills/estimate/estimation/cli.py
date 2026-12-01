@@ -2,11 +2,11 @@
 every outcome into stdout JSON, `estimate:` lines on stderr and an exit code (0 ok, 1 runtime error, 2 bad arguments)."""
 import os
 
-from estimation.adapters import Registry
-from estimation.adapters.harness_goodies import HarnessGoodiesAdapter
+from estimation.adapters.reader import AdapterReader
 from estimation.arguments import parse
 from estimation.commands import Commands
 from estimation.errors import ArgumentError, EstimateError
+from estimation.git_history import GitHistory
 from estimation.project import Project
 from estimation.store import EstimationStore, SchemaCheck, to_json
 
@@ -42,7 +42,9 @@ def _emit(stream, text):
 def _dispatch(invocation, environment, skill_dir):
     project = Project(environment.get_cwd(), environment.run)
     check = SchemaCheck(skill_dir, environment.which, environment.run)
-    commands = Commands(project, EstimationStore(project.root, check), environment, Registry(HarnessGoodiesAdapter()),
+    store = EstimationStore(project.root, check)
+    reader = AdapterReader(skill_dir, project, store, GitHistory(project.root, environment.run))
+    commands = Commands(project, store, environment, reader,
                         os.path.join(skill_dir, REPORT_ASSETS),
                         os.path.normpath(os.path.join(skill_dir, *SESSION_LOG_FROM_SKILL)))
     options = invocation.options

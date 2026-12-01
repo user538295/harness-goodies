@@ -2,9 +2,9 @@
 task lines, its units and where its hours come from. A value that cannot be found stays null and its reason goes to `missing`."""
 
 
-def doc_stats(project, registry, ranges, stored):
+def doc_stats(reader, stored):
     """The `doc-stats` object of the document at the stored path `stored`."""
-    reading = registry.adapter_for(stored).read(project, ranges, (stored,))
+    _, reading = reader.read_set(stored)
     units = reading.units or ()
     return {"phases": reading.phases, "tasks": len(units) or None, "completed": reading.completed,
             "estimatedHours": reading.doc_hours, "missing": list(reading.missing), "adapter": reading.adapter,

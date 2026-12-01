@@ -11,7 +11,7 @@ import unittest
 
 from estimation.adapters.profiles import (PATTERN_MAX_LENGTH, DoneRuleKind, GroupBy, UnitKind, load_profiles)
 from estimation.store import EstimationStore
-from tests.support import SCALE_SCHEMA_PATH
+from tests.support import DEFAULT_SCALE, EXIT_OK, SCALE_PATH, SCALE_SCHEMA_PATH, ProjectTestCase, document, new_feature
 
 SUPERPOWERS = {
     "name": "superpowers",
@@ -223,3 +223,71 @@ class AdaptersSchemaTest(unittest.TestCase):
                         _copy(SUPERPOWERS, units={"kind": "headings", "extra": 1})):
             with self.subTest(profile=profile):
                 self.assertNotEqual(0, self.check({"version": 1, "scale": [1], "adapters": [profile]}).returncode)
+
+
+OWN = {
+    "name": "own-tickets",
+    "docs": [{"kind": "plan", "glob": "work/*.md"}],
+    "group": {"by": "path", "pattern": r"^(work)/"},
+    "units": {"kind": "files", "doc": "plan"},
+    "done": {"rule": "status", "statuses": ["done"]},
+}
+
+
+class UserProfileCommandsTest(ProjectTestCase):
+    def settings(self, adapters):
+        self.write(SCALE_PATH, json.dumps({"version": 1, "scale": DEFAULT_SCALE, "adapters": adapters}))
+
+    def find_sets(self):
+        result = self.run_estimate("find-sets")
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        return result
+
+    def test_user_profile_in_estimation_json_changes_find_sets(self):
+        self.settings([OWN])
+        self.commit("work", {"work/01-first.md": "# 01 First\n\nStatus: done\n", "work/02-second.md": "# 02 Second\n"})
+        sets = self.find_sets().json["sets"]
+        self.assertEqual([("own-tickets", 2, False)],
+                         [(found["adapter"], len(found["unitKeys"]), found["delivered"]) for found in sets])
+
+    def test_user_profile_wins_over_the_harness_goodies_pattern(self):
+        self.settings([OWN])
+        self.commit("work", {"work/export-tasks.md": "## Tasks\n- [x] a\n"})
+        self.assertEqual(["own-tickets"], [found["adapter"] for found in self.find_sets().json["sets"]])
+        self.assertEqual("own-tickets", self.run_estimate("doc-stats", "work/export-tasks.md").json["adapter"])
+
+    def test_bad_user_profile_warns_and_presets_still_work(self):
+        self.settings([{"name": "broken", "docs": "nope"}])
+        self.install("mattpocock")
+        self.commit("docs")
+        result = self.find_sets()
+        self.assertEqual(1, result.err.count("estimate: adapters[broken]"), result.err)
+        self.assertEqual(["mattpocock"] * 3, [found["adapter"] for found in result.json["sets"]])
+        stats = self.run_estimate("doc-stats", ".scratch/parser/spec.md")
+        self.assertEqual(EXIT_OK, stats.code, stats.err)
+        self.assertIn("adapters[broken]", stats.err)
+
+    def test_read_save_of_a_plain_feature_and_report_work_with_a_bad_profile(self):
+        done = self.commit("feat(EX-1): export", {"src/export.py": "x = 1\n"})
+        self.seed(document(new_feature("Shipped", id="EX-1", status="delivered", updatedStoryPoints=2,
+                                       git={"commits": 1, "linesAdded": 1, "linesRemoved": 0},
+                                       sources={"docs": [], "files": [], "commits": [done], "sessions": []})))
+        self.settings([{"name": "broken", "docs": "nope"}])
+        for argv in (("read",), ("save", json.dumps({"name": "Export", "description": "PDF export", "effort": "x"})),
+                     ("report", "--out", self.path("out.html"))):
+            result = self.run_estimate(*argv)
+            self.assertEqual(EXIT_OK, result.code, (argv, result.err))
+            self.assertNotIn("adapters[broken]", result.err)
+
+    def test_no_command_writes_a_foreign_document(self):
+        paths = self.install("superpowers") + self.install("mattpocock")
+        self.commit("docs")
+
+        def snapshot():
+            return {path: open(self.path(path), "rb").read() for path in paths}
+
+        before = snapshot()
+        self.run_estimate("find-sets")
+        for path in paths:
+            self.run_estimate("doc-stats", path)
+        self.assertEqual(before, snapshot())

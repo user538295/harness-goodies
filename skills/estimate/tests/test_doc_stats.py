@@ -146,5 +146,41 @@ class DocStatsTest(ProjectTestCase):
         self.assert_error(self.run_estimate("doc-stats", "nope.md"), EXIT_RUNTIME_ERROR, "nope.md")
 
 
+class ToolkitDocStatsTest(ProjectTestCase):
+    def stats(self, doc):
+        result = self.run_estimate("doc-stats", doc)
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        return result.json
+
+    def test_doc_stats_of_a_ticket_reads_the_whole_set(self):
+        self.install("mattpocock")
+        stats = self.stats(".scratch/parser/issues/02-grammar.md")
+        self.assertEqual("mattpocock", stats["adapter"])
+        self.assertEqual(4, stats["tasks"])
+        self.assertEqual(3, stats["completed"])
+        self.assertTrue(stats["started"])
+        self.assertEqual("estimate", stats["hoursSource"])
+        self.assertIn(".scratch/parser/spec.md", stats["set"])
+        self.assertEqual(len(stats["set"]), len(set(stats["set"])))
+        self.assertEqual(["01", "02", "03", "04"], [unit["id"] for unit in stats["units"]])
+
+    def test_doc_stats_of_a_ticket_is_the_same_whichever_document_is_given(self):
+        self.install("mattpocock")
+        self.assertEqual(self.stats(".scratch/parser/spec.md"), self.stats(".scratch/parser/issues/04-done.md"))
+
+    def test_doc_stats_of_an_own_format_brief_still_reads_only_that_document(self):
+        self.write("docs/export-tasks.md", CREATE_TASKS_FILE)
+        self.write("docs/export-brief.md", "# Feature Brief: Export\n")
+        stats = self.stats("docs/export-tasks.md")
+        self.assertEqual((["docs/export-tasks.md"], "harness-goodies", "doc"), (stats["set"], stats["adapter"], stats["hoursSource"]))
+
+    def test_started_flag_follows_done_units(self):
+        self.install("superpowers")
+        plan = "docs/superpowers/plans/2026-12-01-parser.md"
+        self.assertFalse(self.stats(plan)["started"])
+        self.install("mattpocock")
+        self.assertTrue(self.stats(".scratch/parser/issues/01-tokenizer.md")["started"])
+
+
 if __name__ == "__main__":
     unittest.main()

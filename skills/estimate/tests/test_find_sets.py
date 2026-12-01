@@ -199,6 +199,90 @@ class FindSetsTest(ProjectTestCase):
         self.assert_error(self.run_estimate("find-sets", "docs"), EXIT_BAD_ARGUMENTS, "find-sets takes no arguments")
 
 
+class ToolkitSetsTest(ProjectTestCase):
+    """`find-sets` through the shipped presets: superpowers and mattpocock work next to the project's own documents."""
+
+    def find_sets(self):
+        result = self.run_estimate("find-sets")
+        self.assertEqual(EXIT_OK, result.code, result.err)
+        self.assertEqual("", result.err)
+        return result.json
+
+    def installed_everything(self):
+        self.install("superpowers")
+        self.install("mattpocock")
+        self.commit("docs", {"docs/export-tasks.md": tasks_file("Export", True, True)})
+
+    def by_docs(self, payload):
+        return {found["docs"][0]: found for found in payload["sets"]}
+
+    def test_find_sets_lists_superpowers_and_mattpocock_and_own_sets_together(self):
+        self.installed_everything()
+        sets = self.find_sets()["sets"]
+        self.assertEqual({"mattpocock": 3, "superpowers": 1, "harness-goodies": 1},
+                         {name: [found["adapter"] for found in sets].count(name)
+                          for name in ("mattpocock", "superpowers", "harness-goodies")})
+        self.assertEqual(5, len(sets))
+
+    def test_each_set_names_its_adapter_delivered_and_unit_keys(self):
+        self.installed_everything()
+        sets = self.by_docs(self.find_sets())
+        parser = sets[".scratch/parser/issues/01-tokenizer.md"]
+        self.assertEqual("mattpocock", parser["adapter"])
+        self.assertFalse(parser["delivered"])
+        self.assertEqual(["01: tokenizer", "02: grammar", "03: error messages", "04: command line"], parser["unitKeys"])
+        own = sets["docs/export-tasks.md"]
+        self.assertEqual(("harness-goodies", True, ["1", "2"]), (own["adapter"], own["delivered"], own["unitKeys"]))
+
+    def test_profile_set_plan_doc_and_plan_counts(self):
+        self.installed_everything()
+        parser = self.by_docs(self.find_sets())[".scratch/parser/issues/01-tokenizer.md"]
+        self.assertEqual(".scratch/parser/issues/01-tokenizer.md", parser["planDoc"])
+        self.assertEqual({"phases": None, "tasks": 4, "completed": 3, "estimatedHours": None}, parser["plan"])
+        plan = "docs/superpowers/plans/2026-12-01-parser.md"
+        sp = self.by_docs(self.find_sets())[plan]
+        self.assertEqual((plan, {"phases": None, "tasks": 2, "completed": 0, "estimatedHours": None}),
+                         (sp["planDoc"], sp["plan"]))
+
+    def test_find_sets_keeps_missing_lines_per_set_for_profile_sets(self):
+        self.installed_everything()
+        plan = "docs/superpowers/plans/2026-12-01-parser.md"
+        text = self.raw_text(plan).replace("docs/superpowers/specs/2026-12-01-parser-design.md", "docs/gone.md")
+        self.write(plan, text)
+        payload = self.find_sets()
+        sets = self.by_docs(payload)
+        self.assertEqual(1, len(sets[plan]["missing"]), sets[plan]["missing"])
+        self.assertIn("gone.md", sets[plan]["missing"][0])
+        self.assertEqual([], sets[".scratch/parser/issues/01-tokenizer.md"]["missing"])
+
+    def raw_text(self, relative):
+        with open(self.path(relative), encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_delivered_when_every_unit_is_done_and_there_is_one(self):
+        self.install("mattpocock")
+        path = ".scratch/parser/issues/02-grammar.md"
+        self.write(path, self.raw_text(path).replace("**Status:** ready-for-agent", "**Status:** resolved"))
+        self.commit("docs")
+        sets = self.by_docs(self.find_sets())
+        self.assertTrue(sets[".scratch/parser/issues/01-tokenizer.md"]["delivered"])
+        self.assertFalse(sets[".scratch/loose/issues/01-standalone.md"]["delivered"])
+        self.assertFalse(sets[".scratch/map-effort/spec.md"]["delivered"])
+        self.assertEqual([], sets[".scratch/map-effort/spec.md"]["unitKeys"])
+
+    def test_gitignored_scratch_is_listed_through_the_mattpocock_preset(self):
+        self.install("mattpocock")
+        self.commit("base", {".gitignore": ".scratch/\n"})
+        self.assertEqual(["mattpocock"] * 3, [found["adapter"] for found in self.find_sets()["sets"]])
+
+    def test_fallback_never_receives_a_path_a_profile_matches(self):
+        self.install("mattpocock")
+        self.commit("docs", {".scratch/parser/issues/03-write-tasks.md": "## Tasks\n- [x] a\n"})
+        sets = self.find_sets()["sets"]
+        self.assertEqual({"mattpocock"}, {found["adapter"] for found in sets})
+        self.assertTrue(any(".scratch/parser/issues/03-write-tasks.md" in found["docs"] for found in sets))
+
+
 if __name__ == "__main__":
     unittest.main()
 

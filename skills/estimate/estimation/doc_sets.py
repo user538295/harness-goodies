@@ -1,6 +1,7 @@
 """`find-sets`: the planning-doc sets of the project and whether each is delivered. The files come from git (the tracked and
-untracked-not-ignored ones) or, outside git, from a walk that skips hidden and dependency folders; the adapter groups them into sets
-(`HarnessGoodiesAdapter.sets`); this module lists the files, reads each set's plan doc through its adapter and describes the set:
+untracked-not-ignored ones) or, outside git, from a walk that skips hidden and dependency folders; each path goes to the first profile adapter
+that matches it, else to the fallback, and the adapter groups its paths into sets; this module lists the files, reads each set
+through its adapter and describes the set:
 the set is delivered when it has units and every one is done."""
 import os
 
@@ -64,28 +65,36 @@ def listed(project, history, adapters=()):
     return paths, missing
 
 
-def _described(project, adapter, ranges, feature_set):
-    """The `{"docs", "planDoc", "plan", "delivered", "missing", "adapter", "unitKeys"}` of one set."""
+def _described(project, adapter, ranges, feature_set, whole_set):
+    """The `{"docs", "planDoc", "plan", "delivered", "missing", "adapter", "unitKeys"}` of one set; a profile adapter (`whole_set`)
+    reads every document of the set, the fallback its plan doc."""
     docs, missing = list(feature_set.docs), list(feature_set.missing)
     if not feature_set.plan_docs:
         return {"docs": docs, "planDoc": None, "plan": None, "delivered": False, "missing": missing + [NO_PLAN_DOC],
                 "adapter": adapter.name, "unitKeys": []}
     plan_doc = feature_set.plan_docs[0]
-    reading = adapter.read(project, ranges, (plan_doc,))
+    reading = adapter.read(project, ranges, feature_set.docs if whole_set else (plan_doc,))
     units = reading.units or ()
     plan = {"phases": reading.phases, "tasks": len(units) or None, "completed": reading.completed,
             "estimatedHours": reading.doc_hours}
     name = os.path.basename(plan_doc)
-    return {"docs": docs, "planDoc": plan_doc, "plan": plan, "delivered": plan["completed"] == plan["tasks"],
+    return {"docs": docs, "planDoc": plan_doc, "plan": plan, "delivered": bool(units) and all(unit.done for unit in units),
             "missing": missing + ["%s: %s" % (name, line) for line in reading.missing], "adapter": reading.adapter,
             "unitKeys": [unit.key for unit in units]}
 
 
-def doc_sets(project, history, registry, adapters=()):
-    """The `find-sets` payload: `{"sets", "missing"}`, `missing` naming what kept the project's files from being listed;
-    the folders of `adapters` (objects with `roots()`) are listed too, hidden or git-ignored ones included."""
-    paths, missing = listed(project, history, adapters)
-    adapter = registry.fallback
-    result = adapter.sets(project, paths)
-    return {"sets": [_described(project, adapter, history, feature_set) for feature_set in result.sets],
-            "missing": missing + list(result.missing)}
+def doc_sets(project, history, registry):
+    """The `find-sets` payload: `{"sets", "missing"}`, `missing` naming what kept the project's files from being listed and the
+    paths several profiles claim. Each path goes to the first profile adapter that matches it, the rest to the fallback; the
+    folders of the profile adapters are listed too, hidden or git-ignored ones included."""
+    paths, missing = listed(project, history, registry.profiles)
+    assignment = registry.assign(paths)
+    described = []
+    for adapter, claimed in assignment.served:
+        found = adapter.sets(project, claimed)
+        described += [_described(project, adapter, history, feature_set, True) for feature_set in found.sets]
+        missing += found.missing
+    fallback = registry.fallback
+    found = fallback.sets(project, assignment.rest)
+    described += [_described(project, fallback, history, feature_set, False) for feature_set in found.sets]
+    return {"sets": described, "missing": missing + list(found.missing) + list(assignment.missing)}

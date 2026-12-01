@@ -321,7 +321,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 2.6 — Command wiring: `find-sets` and `doc-stats` through all adapters
 
-- [ ] **File**: [skills/estimate/estimation/adapters/reader.py](skills/estimate/estimation/adapters/reader.py), [skills/estimate/estimation/doc_sets.py](skills/estimate/estimation/doc_sets.py), [skills/estimate/estimation/doc_stats.py](skills/estimate/estimation/doc_stats.py), [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py), [skills/estimate/estimation/cli.py](skills/estimate/estimation/cli.py)
+- [x] **File**: [skills/estimate/estimation/adapters/reader.py](skills/estimate/estimation/adapters/reader.py), [skills/estimate/estimation/doc_sets.py](skills/estimate/estimation/doc_sets.py), [skills/estimate/estimation/doc_stats.py](skills/estimate/estimation/doc_stats.py), [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py), [skills/estimate/estimation/cli.py](skills/estimate/estimation/cli.py)
 - **Estimate** · 3.0h
 - **Depends on**: Task 2.5
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_find_sets.py](skills/estimate/tests/test_find_sets.py), [skills/estimate/tests/test_doc_stats.py](skills/estimate/tests/test_doc_stats.py), [skills/estimate/tests/test_profiles.py](skills/estimate/tests/test_profiles.py):
