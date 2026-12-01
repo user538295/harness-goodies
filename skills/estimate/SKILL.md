@@ -130,6 +130,10 @@ A document is read by the first adapter whose globs match it; a path no adapter 
 
 A project adds or replaces a profile in the `adapters` array of `.harness-goodies/estimation.json`, in the shape of the preset files ([estimation.schema.json](estimation.schema.json) describes it); a profile named like a preset replaces it. A profile that is invalid is skipped with the warning `adapters[<name>]: <reason>`: report it. Foreign documents are never edited: everything is kept in the feature file. mattpocock's `implement` never closes a ticket: tick its boxes or set its `Status:` before expecting `delivered`.
 
+## Other skill sets
+
+How to wire `/estimate` into the planning flow of another toolkit, with the snippet to paste into `AGENTS.md` or `CLAUDE.md`: [superpowers](integrations/superpowers.md) and [mattpocock/skills](integrations/mattpocock.md).
+
 ## `/estimate init`
 
 Builds the references from the delivered features, one per planning-doc set as `find-sets` groups them. A set is delivered when `find-sets` gives it `delivered: true`; a superpowers plan with every unit done (or a ledger a worktree still holds) and a mattpocock feature with every ticket closed count; every other set is skipped and named in the report; work without planning docs is skipped. "Sub-agent" steps run inline, one by one, when the harness has no sub-agent tool. Sub-agents never write estimate files.

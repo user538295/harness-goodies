@@ -406,7 +406,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 4.2 — Trigger snippets per toolkit
 
-- [ ] **File**: [skills/estimate/integrations/superpowers.md](skills/estimate/integrations/superpowers.md), [skills/estimate/integrations/mattpocock.md](skills/estimate/integrations/mattpocock.md), [skills/estimate/tests/test_presets.py](skills/estimate/tests/test_presets.py)
+- [x] **File**: [skills/estimate/integrations/superpowers.md](skills/estimate/integrations/superpowers.md), [skills/estimate/integrations/mattpocock.md](skills/estimate/integrations/mattpocock.md), [skills/estimate/tests/test_presets.py](skills/estimate/tests/test_presets.py)
 - **Estimate** · 2.0h
 - **Depends on**: Task 4.1
 - **Tests (TDD)**: only the path check is a test — documentation otherwise. The checkpoint test is written first and fails until the files exist.

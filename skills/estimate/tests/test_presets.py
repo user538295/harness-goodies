@@ -1,10 +1,12 @@
 """The shipped presets `superpowers` and `mattpocock` read copies of the documented upstream formats (writing-plans plans, to-tickets
 local tickets, wayfinder tickets) through the engine: sets, units, done rules and related files."""
 import os
+import re
 import shutil
 import unittest
 
 from estimation.adapters import build_adapters
+from estimation.adapters.globs import glob_to_regex
 from estimation.adapters.profile_adapter import ProfileAdapter
 from estimation.adapters.profiles import load_profiles
 from estimation.environment import run_process
@@ -148,6 +150,23 @@ class RegistryTest(PresetTestCase):
         self.assertEqual(["mattpocock", "superpowers"], [profile.name for profile in loaded.profiles])
         self.assertEqual(["mattpocock", "superpowers"], [ProfileAdapter(profile).name for profile in loaded.profiles])
         self.assertEqual((), self.registry.warnings)
+
+
+class IntegrationSnippetTest(unittest.TestCase):
+    QUOTED_PATH = re.compile(r"(?<![\w/.-])((?:\.scratch|docs/superpowers)/[^\s`'\"]*\.md)")
+    PLACEHOLDER = re.compile(r"<[^>]+>")
+
+    def test_integration_snippet_paths_match_the_presets(self):
+        loaded = load_profiles(os.path.join(SKILL_DIR, "adapters"), None)
+        patterns = [glob_to_regex(doc.glob) for profile in loaded.profiles for doc in profile.docs]
+        for name in ("superpowers", "mattpocock"):
+            with open(os.path.join(SKILL_DIR, "integrations", name + ".md"), encoding="utf-8") as handle:
+                text = handle.read()
+            paths = self.QUOTED_PATH.findall(text)
+            self.assertTrue(paths, name)
+            unmatched = [path for path in paths if not any(
+                pattern.fullmatch(self.PLACEHOLDER.sub("x", path)) for pattern in patterns)]
+            self.assertEqual([], unmatched, name)
 
 
 if __name__ == "__main__":
