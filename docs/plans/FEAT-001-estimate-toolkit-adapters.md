@@ -390,7 +390,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 4.1 — SKILL.md flow for estimator hours
 
-- [ ] **File**: [skills/estimate/SKILL.md](skills/estimate/SKILL.md), [skills/estimate/tests/test_skill_doc.py](skills/estimate/tests/test_skill_doc.py)
+- [x] **File**: [skills/estimate/SKILL.md](skills/estimate/SKILL.md), [skills/estimate/tests/test_skill_doc.py](skills/estimate/tests/test_skill_doc.py)
 - **Estimate** · 3.0h
 - **Depends on**: Task 3.3
 - **Tests (TDD)** — write first, like Task 4.2 — [skills/estimate/tests/test_skill_doc.py](skills/estimate/tests/test_skill_doc.py): `test_skill_md_documents_the_estimator_hours_flow` fails until SKILL.md names `taskHours`, `deliveredHours`, `hoursBasis`, `unitKeys`, `started`, `adapters` and the hours sub-agent step, and `test_skill_md_links_resolve` checks that every relative link of SKILL.md exists. It proves the text, not that an agent follows it; the scripted behavior is covered by Tasks 1.1–3.3 and 4.3.
