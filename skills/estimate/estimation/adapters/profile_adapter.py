@@ -1,6 +1,6 @@
 """The profile engine: one `Profile` (data) read into feature sets and `Reading`s. The `Profile` enums select small module-level
 functions through the dispatch tables above `ProfileAdapter`: grouping (`group_by_path`, `group_by_header_link`), units
-(`units_from_headings`, `units_from_files`) and done rules (`done_by_boxes`, `done_by_status`); `read_files` reads the related files.
+(`units_from_headings`, `units_from_files`) and done rules (`done_by_boxes`, `done_by_status`, `done_by_ledger`); `read_files` reads the related files.
 A document is a brief (a spec or an intent) or a plan (what holds the task units); every scan skips fenced code. Whatever cannot be
 read becomes a `missing` line of its set or reading, never an exception."""
 import os
@@ -9,14 +9,14 @@ import re
 from dataclasses import dataclass
 
 from estimation.adapters.base import FeatureSet, HoursSource, Reading, SetsResult, Unit
-from estimation.adapters.globs import glob_to_regex
+from estimation.adapters.globs import glob_root, glob_to_regex
+from estimation.adapters.ledger import read_progress
 from estimation.adapters.markdown import scan_lines
 from estimation.adapters.profiles import DoneRuleKind, GroupBy, UnitKind
 from estimation.doc_text import link_target
 from estimation.errors import EstimateError
 
 TITLE_KEY_LENGTH = 60
-WILDCARDS = "*?"
 HEADING = re.compile(r"^ {0,3}(#{1,6})(?:\s+(.*\S))?\s*$")
 TITLE_LINE = re.compile(r"^ {0,3}#\s+(.*\S)\s*$")
 BOX = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
@@ -34,7 +34,6 @@ CITED_MISSING = "%s: cited document %s not found among the briefs"
 CITED_UNREADABLE = "%s: cited document %s cannot be read"
 OUTSIDE_ROOT = "%s: resolves outside the project root"
 NOT_A_FILE = "%s: not a regular file"
-RULE_UNREAD = "done rule '%s' is not read here: units count as done by their boxes"
 
 
 @dataclass(frozen=True)
@@ -119,12 +118,6 @@ class _Documents:
 
 def _compiled(pattern):
     return re.compile(pattern) if pattern is not None else None
-
-
-def _root(glob):
-    """The folder before the first wildcard of a glob ('' when the glob starts in the project root)."""
-    wild = min((glob.find(mark) for mark in WILDCARDS if mark in glob), default=len(glob))
-    return glob[:wild].rpartition("/")[0]
 
 
 def _block(unit_id, title, texts):
@@ -220,12 +213,17 @@ def units_from_files(adapter, documents, paths):
     return _Extracted(tuple(blocks), tuple(held))
 
 
-def done_by_boxes(adapter, block):
+def done_by_boxes(adapter, block, recorded):
     return bool(block.boxes) and all(block.boxes)
 
 
-def done_by_status(adapter, block):
-    return done_by_boxes(adapter, block) or _status(block.lines) in adapter.done_statuses
+def done_by_status(adapter, block, recorded):
+    return done_by_boxes(adapter, block, recorded) or _status(block.lines) in adapter.done_statuses
+
+
+def done_by_ledger(adapter, block, recorded):
+    """Done by its boxes, or because the ledger holds a `complete` line for the unit's id (`recorded` holds those ids)."""
+    return done_by_boxes(adapter, block, recorded) or block.id in recorded
 
 
 def read_files(adapter, documents, paths):
@@ -329,7 +327,7 @@ def group_by_header_link(adapter, documents, docs):
 
 GROUPING = {GroupBy.PATH: group_by_path, GroupBy.HEADER_LINK: group_by_header_link}
 UNITS = {UnitKind.HEADINGS: units_from_headings, UnitKind.FILES: units_from_files}
-DONE = {DoneRuleKind.BOXES: done_by_boxes, DoneRuleKind.STATUS: done_by_status}
+DONE = {DoneRuleKind.BOXES: done_by_boxes, DoneRuleKind.STATUS: done_by_status, DoneRuleKind.LEDGER: done_by_ledger}
 
 
 class ProfileAdapter:
@@ -354,7 +352,7 @@ class ProfileAdapter:
         return self.kind_of(path) is not None
 
     def roots(self):
-        return tuple(dict.fromkeys(root for doc in self.profile.docs if (root := _root(doc.glob))))
+        return tuple(dict.fromkeys(root for doc in self.profile.docs if (root := glob_root(doc.glob))))
 
     def sets(self, project, paths):
         docs = sorted((path, kind) for path in set(paths) if (kind := self.kind_of(path)))
@@ -365,13 +363,14 @@ class ProfileAdapter:
         docs = tuple(sorted(set(docs)))
         extracted = _unit_docs(self, documents, [path for path in docs if self.kind_of(path) == self.profile.units.doc])
         missing = documents.problems_of(docs)
-        done = DONE.get(self.profile.done.rule)
-        if done is None:
-            missing.append(RULE_UNREAD % self.profile.done.rule.value)
-            done = done_by_boxes
-        units = tuple(Unit(block.id, key, block.title, done(self, block), None)
-                      for block, key in zip(extracted.blocks, _keys(block.title for block in extracted.blocks)))
+        done = DONE[self.profile.done.rule]
         plan_docs = tuple(sorted(extracted.plan_docs))
+        progress = read_progress(self.profile.done.ledger, project, ranges, plan_docs) if self.profile.done.ledger else None
+        recorded = progress.ids if progress else frozenset()
+        units = tuple(Unit(block.id, key, block.title, done(self, block, recorded), None)
+                      for block, key in zip(extracted.blocks, _keys(block.title for block in extracted.blocks)))
         files = read_files(self, documents, plan_docs)
+        if progress:
+            missing.extend(progress.missing)
         return Reading(self.name, docs, units, plan_docs, None, sum(unit.done for unit in units), None, HoursSource.ESTIMATE,
-                       (), (), files, tuple(missing))
+                       progress.commits if progress else (), progress.candidates if progress else (), files, tuple(missing))

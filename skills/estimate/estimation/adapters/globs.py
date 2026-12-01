@@ -4,6 +4,7 @@ import re
 ANY_FOLDERS = "**"
 NOT_A_SLASH = "[^/]*"
 ONE_NON_SLASH = "[^/]"
+WILDCARDS = "*?"
 
 
 def glob_to_regex(glob):
@@ -27,3 +28,9 @@ def glob_to_regex(glob):
             parts.append(re.escape(glob[position]))
             position += 1
     return re.compile("".join(parts), re.DOTALL)
+
+
+def glob_root(glob):
+    """The folder before the first wildcard of a glob ('' when the glob starts in the project root)."""
+    wild = min((glob.find(mark) for mark in WILDCARDS if mark in glob), default=len(glob))
+    return glob[:wild].rpartition("/")[0]

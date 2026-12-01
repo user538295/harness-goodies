@@ -114,6 +114,48 @@ class GitHistory:
     def _has_commits(self):
         return self.run(["git", "rev-parse", "-q", "--verify", "HEAD"], self.root).code == GIT_SUCCESS
 
+    def _worktrees(self):
+        """[(root, HEAD hash or None)] of every worktree of the repository, the main checkout first (`git worktree list --porcelain`);
+        a bare repository has no work folder, and an unborn HEAD has no hash."""
+        entries, current = [], None
+        for text in self._git("worktree", "list", "--porcelain").splitlines() + [""]:
+            key, _, value = text.partition(" ")
+            if key == "worktree":
+                current = [value, None]
+            elif current and key == "HEAD" and value.strip("0"):
+                current[1] = value
+            elif current and key == "bare":
+                current[0] = None
+            elif not text and current:
+                entries.append(tuple(current))
+                current = None
+        return [(root, head) for root, head in entries if root]
+
+    def worktree_roots(self):
+        """The root of every worktree of the repository, the main checkout first."""
+        return [root for root, _ in self._worktrees()]
+
+    def range(self, base, head):
+        """The full hashes of the commits `base..head` (the base excluded), oldest first; a hash the repository does not hold raises."""
+        return self._git("rev-list", "--reverse", "--end-of-options", "%s..%s" % (base, head)).split()
+
+    def head_of(self, root):
+        """The full hash of the commit checked out in the worktree at `root`."""
+        result = self.run(["git", "rev-parse", "--verify", "-q", "HEAD"], root)
+        if result.code != GIT_SUCCESS or not result.stdout.strip():
+            raise EstimateError("git rev-parse failed: no commit is checked out in %s" % root)
+        return result.stdout.strip()
+
+    def held(self, hashes):
+        """The given hashes that a worktree HEAD, a local branch or a remote-tracking ref contains: one `git rev-list` over all of them,
+        never a call per hash or per ref."""
+        wanted = set(hashes)
+        if not wanted:
+            return set()
+        heads = [head for _, head in self._worktrees() if head]
+        listed = self._git("rev-list", "--branches", "--remotes", "--end-of-options", *heads).split()
+        return wanted.intersection(listed)
+
     def commits(self):
         """Every commit reachable from HEAD, oldest first."""
         if not self._has_commits():

@@ -293,7 +293,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 2.4 — Ledger progress and commit ranges across worktrees
 
-- [ ] **File**: [skills/estimate/estimation/adapters/ledger.py](skills/estimate/estimation/adapters/ledger.py), [skills/estimate/estimation/git_history.py](skills/estimate/estimation/git_history.py), [skills/estimate/estimation/adapters/profile_adapter.py](skills/estimate/estimation/adapters/profile_adapter.py), [skills/estimate/tests/fixtures/ledger/progress.md](skills/estimate/tests/fixtures/ledger/progress.md)
+- [x] **File**: [skills/estimate/estimation/adapters/ledger.py](skills/estimate/estimation/adapters/ledger.py), [skills/estimate/estimation/git_history.py](skills/estimate/estimation/git_history.py), [skills/estimate/estimation/adapters/profile_adapter.py](skills/estimate/estimation/adapters/profile_adapter.py), [skills/estimate/tests/fixtures/ledger/progress.md](skills/estimate/tests/fixtures/ledger/progress.md)
 - **Estimate** · 5.0h
 - **Depends on**: Task 2.3
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_ledger.py](skills/estimate/tests/test_ledger.py):
