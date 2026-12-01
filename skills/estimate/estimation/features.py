@@ -3,8 +3,10 @@ size, the freeze of the pre-work size, the never-changed after-delivery size, sc
 the sessions, the usage totals derived from them, and the duplicates that several feature files hold. Everything here works on
 plain JSON data; paths arrive already in their stored form, and each stored feature carries the name of its file under FILE_KEY."""
 import json
+import math
 import re
 
+from estimation.doc_text import HOURS_DECIMALS
 from estimation.errors import ArgumentError, EstimateError
 from estimation.naming import slug
 from estimation.text_rules import TEXT_KEYS, problems
@@ -19,6 +21,11 @@ MATCH_IMPLEMENT = "implement"  # only in files an earlier version wrote; `collec
 MATCHED_BY_LABELS = (MATCH_PROMPT, MATCH_IMPLEMENT, MATCH_NONE)
 TOKEN_KEYS = ("input", "output", "reasoning", "cacheRead", "cacheWrite", "total")
 PLAN_KEYS = ("phases", "tasks", "estimatedHours")
+TASK_HOURS_KEY = "taskHours"
+DELIVERED_HOURS_KEY = "deliveredHours"
+HOURS_BASIS_KEY = "hoursBasis"
+HINDSIGHT = "hindsight"
+ADAPTER_KEY = "adapter"  # a single value of `sources`, not a list: kept out of SOURCE_KEYS
 GIT_KEYS = ("commits", "linesAdded", "linesRemoved")
 SOURCE_KEYS = ("docs", "files", "commits", "sessions")
 SESSION_KEYS = ("harness", "models", "id", "path", "log", "prompts", "agentTimeMinutes", "tokens", "costUsd")
@@ -83,8 +90,18 @@ def session_entry(fields):
 
 
 def merge_plan(plan, given):
-    """Takes each count `given` knows into `plan`: a null (the document does not say) never overwrites a known count."""
-    plan.update({key: given[key] for key in PLAN_KEYS if given.get(key) is not None})
+    """Takes each count `given` knows into `plan`: a null (the document does not say) never overwrites a known count, so a null
+    `estimatedHours` that comes with `taskHours` is dropped; `taskHours` merge per unit key."""
+    plan.update({key: given[key] for key in (*PLAN_KEYS, DELIVERED_HOURS_KEY, HOURS_BASIS_KEY) if given.get(key) is not None})
+    if given.get(TASK_HOURS_KEY):
+        plan[TASK_HOURS_KEY] = {**plan.get(TASK_HOURS_KEY, {}), **given[TASK_HOURS_KEY]}
+
+
+def plan_total(task_hours, unit_keys):
+    """The one total of `plan.estimatedHours` for estimator hours: the sum of `task_hours` over the units the adapter reads now,
+    null when there is no unit or any current unit lacks hours."""
+    hours = [task_hours.get(key) for key in unit_keys]
+    return None if not hours or any(value is None for value in hours) else round(sum(hours), HOURS_DECIMALS)
 
 
 def upsert_session(feature, session):
@@ -128,6 +145,23 @@ def _require(condition, message):
         raise ArgumentError(message)
 
 
+def _check_plan_hours(plan):
+    """Refuses `taskHours` that are not an object of non-empty keys with finite numbers above 0, `taskHours` beside a given
+    `estimatedHours`, `deliveredHours` that is not such a number, and a `hoursBasis` other than hindsight (null means not given)."""
+    def hours(value):
+        return is_number(value) and math.isfinite(value) and value > 0
+
+    task_hours = plan.get(TASK_HOURS_KEY)
+    if TASK_HOURS_KEY in plan:
+        _require(isinstance(task_hours, dict), "plan.taskHours must be an object of unit key to hours")
+        _require(all(isinstance(key, str) and key.strip() for key in task_hours), "plan.taskHours keys must be non-empty text")
+        _require(all(hours(value) for value in task_hours.values()), "plan.taskHours must be numbers above 0")
+        _require(plan.get("estimatedHours") is None,
+                 "plan.taskHours and plan.estimatedHours are saved apart: the total comes from the task hours")
+    _require(plan.get(DELIVERED_HOURS_KEY) is None or hours(plan[DELIVERED_HOURS_KEY]), "plan.deliveredHours must be a number above 0")
+    _require(plan.get(HOURS_BASIS_KEY) in (None, HINDSIGHT), "plan.hoursBasis must be '%s'" % HINDSIGHT)
+
+
 def check_entry_shape(entry):
     """Refuses an entry whose containers have the wrong type, so the rules below can rely on them, and one whose given texts
     break the text rules (texts already stored are never re-checked)."""
@@ -137,6 +171,7 @@ def check_entry_shape(entry):
         raise ArgumentError("unknown field '%s' (expected %s)" % (unknown[0], ", ".join(ENTRY_KEYS)))
     for key in ("plan", "git", "sources"):
         _require(key not in entry or isinstance(entry[key], dict), "%s must be an object" % key)
+    _check_plan_hours(entry.get("plan", {}))
     _require(entry.get("usage") is None or isinstance(entry["usage"], dict), "usage must be an object or null")
     _require("name" not in entry or isinstance(entry["name"], str) and entry["name"].strip(), "name must be text")
     _require(EFFORT_KEY not in entry or isinstance(entry[EFFORT_KEY], str) and entry[EFFORT_KEY].strip(), "effort must be text")
@@ -150,6 +185,8 @@ def check_entry_shape(entry):
         _require(isinstance(sources.get(key, []), list), "sources.%s must be a list" % key)
     for key in ("docs", "files"):
         _require(all(isinstance(value, str) and value for value in sources.get(key, [])), "sources.%s must hold paths" % key)
+    _require(sources.get(ADAPTER_KEY) is None or isinstance(sources[ADAPTER_KEY], str) and sources[ADAPTER_KEY],
+             "sources.adapter must be an adapter name or null")
     _require(all(isinstance(commit, str) and FULL_HASH.fullmatch(commit) for commit in sources.get("commits", [])),
              "sources.commits must hold full commit hashes")
     _require(all(isinstance(session, dict) and isinstance(session.get("harness"), str) and isinstance(session.get("id"), str)
@@ -228,10 +265,12 @@ def _target(features, entry):
 class Upsert:
     """One `save`: applies the entry to its target feature in `document` and collects the warnings of ignored values."""
 
-    def __init__(self, document, entry, today):
+    def __init__(self, document, entry, today, unit_keys=None):
+        """`unit_keys(docs)` gives the keys of the units the adapter reads in `docs`, None when no adapter reads them."""
         self.document = document
         self.entry = entry
         self.today = today
+        self.unit_keys = unit_keys
         self.warnings = []
 
     def apply(self):
@@ -246,6 +285,7 @@ class Upsert:
         if is_new:
             feature = new_feature(entry["name"], entry["description"], entry[EFFORT_KEY])
         frozen = feature["status"] in FROZEN_STATUSES
+        delivered_size_set = feature["updatedStoryPoints"] is not None
         kept_effort = feature.get(EFFORT_KEY) if self._ignores_its_sizes(feature, frozen) else None
         for key in REPLACED_KEYS:
             if key in entry:
@@ -257,7 +297,7 @@ class Upsert:
         self._id(feature)
         self._sizes(feature, frozen)
         if "plan" in entry:
-            merge_plan(feature["plan"], entry["plan"])
+            self._plan(feature, frozen, delivered_size_set)
         self._sources(feature)
         self._usage(feature)
         self._check_unique(feature, before)
@@ -324,9 +364,40 @@ class Upsert:
             elif value != feature["updatedStoryPoints"]:
                 self._ignore(feature, "updatedStoryPoints", value, "a set after-delivery size is never changed")
 
+    def _plan(self, feature, frozen, delivered_size_set):
+        """Merges the entry's plan; hours the feature froze are ignored with a warning, and `estimatedHours` follows the task hours
+        (over the units the adapter reads, else the stored keys) until the feature is frozen with its size."""
+        plan, given = feature["plan"], dict(self.entry["plan"])
+        task_hours = given.get(TASK_HOURS_KEY)
+        if task_hours and frozen:
+            kept = plan.get(TASK_HOURS_KEY, {})
+            for key in [key for key in task_hours if key in kept]:
+                self._warn_frozen_hours(feature, key)
+            given[TASK_HOURS_KEY] = {key: value for key, value in task_hours.items() if key not in kept}
+        if given.get(DELIVERED_HOURS_KEY) is not None and delivered_size_set:
+            self.warnings.append("%s %s ignored for '%s': a set after-delivery size is never changed (kept %s)" % (
+                DELIVERED_HOURS_KEY, _text(given.pop(DELIVERED_HOURS_KEY)), feature["name"], _text(plan.get(DELIVERED_HOURS_KEY))))
+        merge_plan(plan, given)
+        if task_hours and not frozen:
+            keys = self._unit_keys(feature)
+            plan["estimatedHours"] = plan_total(plan[TASK_HOURS_KEY], list(plan[TASK_HOURS_KEY]) if keys is None else keys)
+
+    def _unit_keys(self, feature):
+        """The unit keys the adapter reads in the feature's documents (the entry's, then the stored ones); None without any."""
+        if self.unit_keys is None:
+            return None
+        docs = [*self.entry.get("sources", {}).get("docs", []), *feature["sources"]["docs"]]
+        return self.unit_keys(list(dict.fromkeys(docs)))
+
+    def _warn_frozen_hours(self, feature, key):
+        self.warnings.append("%s %s ignored for '%s': frozen since the feature is %s (kept %s)" % (
+            TASK_HOURS_KEY, key, feature["name"], feature["status"], _text(feature["plan"][TASK_HOURS_KEY][key])))
+
     def _sources(self, feature):
         given = self.entry.get("sources", {})
         stored = feature["sources"]
+        if ADAPTER_KEY in given:
+            stored[ADAPTER_KEY] = given[ADAPTER_KEY]
         for key in ("docs", "files"):
             stored[key] += [value for value in dict.fromkeys(given.get(key, [])) if value not in stored[key]]
         if ("git" in self.entry) != ("commits" in given):

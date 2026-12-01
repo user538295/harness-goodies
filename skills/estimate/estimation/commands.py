@@ -5,6 +5,7 @@ import math
 import os
 from datetime import datetime, time, timedelta, timezone
 
+from estimation.adapters.base import HoursSource
 from estimation.anchor import ANCHOR_KEY, hours_size, off_reason
 from estimation.calculation import calculate, check_cards
 from estimation.doc_sets import doc_sets
@@ -132,13 +133,25 @@ class Commands:
                     sources[key] = [self.project.stored(path) for path in sources[key]]
         document, warnings = self._load()
         today = self.environment.today()
-        upsert = Upsert(document, entry, today)
+        upsert = Upsert(document, entry, today, self._unit_keys)
         feature = upsert.apply()
         if FILE_KEY in feature:
             feature[FILE_KEY] = self.store.update(feature)
         else:
             feature[FILE_KEY] = self.store.create(feature, first_day(feature, self.project, self._history(), today))
         return feature, warnings + upsert.warnings
+
+    def _unit_keys(self, docs):
+        """The keys of the task units of the first of `docs` that a profile adapter reads with estimator hours; None when none does
+        (the harness-goodies format carries its own hours, so its documents are not read here)."""
+        registry = self.reader.registry
+        for doc in docs:
+            if registry.adapter_for(doc) is registry.fallback:
+                continue
+            _, reading = self.reader.read_set(doc)
+            if reading.hours_source is HoursSource.ESTIMATE and reading.units is not None:
+                return [unit.key for unit in reading.units]
+        return None
 
     def remove(self, file):
         """Deletes one feature's file; the warnings name the duplicates the remaining files still hold."""

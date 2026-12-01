@@ -355,6 +355,158 @@ class LatestValueRulesTest(SaveTestCase):
         self.assert_error(self.save({"name": "A", "status": "done"}), EXIT_RUNTIME_ERROR, "unknown status 'done'")
 
 
+PLAN_DOC = "docs/superpowers/plans/2026-12-01-parser.md"
+SPEC_DOC = "docs/superpowers/specs/2026-12-01-parser-design.md"
+
+
+class TaskHoursTest(SaveTestCase):
+    """`plan.taskHours`, `plan.deliveredHours`, `plan.hoursBasis` and `sources.adapter`: merge, total and freeze rules. The units
+    ("tokenizer", "grammar") come from the superpowers fixture plan the adapter reads."""
+
+    def setUp(self):
+        super().setUp()
+        self.install("superpowers")
+
+    def seed_feature(self, task_hours=None, status="estimated", **fields):
+        plan = {"phases": None, "tasks": 2, "estimatedHours": None}
+        if task_hours is not None:
+            plan["taskHours"] = task_hours
+        plan.update(fields.pop("plan", {}))
+        self.seed(document(new_feature("A", status=status, plan=plan, sources={"docs": [PLAN_DOC, SPEC_DOC], "files": [],
+                                                                               "commits": [], "sessions": []}, **fields)))
+
+    def hours(self, hours, **plan):
+        return {"name": "A", "plan": {"taskHours": hours, **plan}}
+
+    def test_task_hours_merge_per_key(self):
+        self.seed_feature({"tokenizer": 2})
+        saved = self.assert_saved(self.save(self.hours({"grammar": 3.5})))
+        self.assertEqual({"tokenizer": 2, "grammar": 3.5}, saved["plan"]["taskHours"])
+
+    def test_total_is_the_sum_over_the_current_unit_keys(self):
+        self.seed_feature()
+        saved = self.assert_saved(self.save(self.hours({"tokenizer": 2.333, "grammar": 3.333})))
+        self.assertEqual(5.67, saved["plan"]["estimatedHours"])
+
+    def test_save_totals_over_the_unit_keys_the_adapter_reads(self):
+        self.seed_feature({"tokenizer": 2, "stray": 9})
+        saved = self.assert_saved(self.save(self.hours({"grammar": 3})))
+        self.assertEqual(5, saved["plan"]["estimatedHours"])
+
+    def test_total_over_the_stored_keys_when_no_adapter_reads_the_documents(self):
+        self.seed(document(new_feature("B", sources={"docs": ["notes.md"], "files": [], "commits": [], "sessions": []})))
+        saved = self.assert_saved(self.save({"name": "B", "plan": {"taskHours": {"x": 1, "y": 2}}}))
+        self.assertEqual(3, saved["plan"]["estimatedHours"])
+
+    def test_total_is_none_when_a_current_unit_has_no_hours_and_clears_the_stored_value(self):
+        self.seed_feature({"tokenizer": 2}, plan={"estimatedHours": 5})
+        saved = self.assert_saved(self.save(self.hours({"tokenizer": 2.5})))
+        self.assertIsNone(saved["plan"]["estimatedHours"])
+
+    def test_removed_unit_hours_leave_the_total(self):
+        self.seed_feature({"tokenizer": 2, "grammar": 3, "removed": 40})
+        saved = self.assert_saved(self.save(self.hours({"grammar": 3})))
+        self.assertEqual(5, saved["plan"]["estimatedHours"])
+        self.assertEqual({"tokenizer": 2, "grammar": 3, "removed": 40}, saved["plan"]["taskHours"])
+
+    def test_in_progress_feature_keeps_stored_hours_and_takes_new_keys(self):
+        self.seed_feature({"tokenizer": 2}, status="in-progress")
+        result = self.save(self.hours({"tokenizer": 9, "grammar": 4}))
+        saved = self.assert_saved(result)
+        self.assertEqual({"tokenizer": 2, "grammar": 4}, saved["plan"]["taskHours"])
+        self.assertEqual(1, result.err.count("estimate: "), result.err)
+
+    def test_delivered_feature_ignores_stored_keys_with_a_named_warning(self):
+        self.seed_feature({"tokenizer": 2}, status="delivered")
+        result = self.save(self.hours({"tokenizer": 9}))
+        saved = self.assert_saved(result)
+        self.assertEqual({"tokenizer": 2}, saved["plan"]["taskHours"])
+        self.assertIn("taskHours tokenizer ignored for 'A': frozen since the feature is delivered", result.err)
+
+    def test_mixed_batch_of_stored_and_new_keys_applies_only_the_new(self):
+        self.seed_feature({"tokenizer": 2}, status="in-progress")
+        result = self.save(self.hours({"tokenizer": 7, "grammar": 3}))
+        self.assertEqual({"tokenizer": 2, "grammar": 3}, self.assert_saved(result)["plan"]["taskHours"])
+        self.assertIn("taskHours tokenizer ignored", result.err)
+        self.assertNotIn("taskHours grammar", result.err)
+
+    def test_estimated_hours_stays_frozen_but_new_keys_are_recorded_after_the_freeze(self):
+        self.seed_feature({"tokenizer": 2}, status="in-progress", plan={"estimatedHours": 2})
+        saved = self.assert_saved(self.save(self.hours({"grammar": 4})))
+        self.assertEqual(2, saved["plan"]["estimatedHours"])
+        self.assertEqual(4, saved["plan"]["taskHours"]["grammar"])
+
+    def test_renamed_unit_is_a_new_key_and_the_old_key_leaves_the_total(self):
+        self.seed_feature({"tokenizer": 2, "old-grammar": 3})
+        saved = self.assert_saved(self.save(self.hours({"grammar": 4})))
+        self.assertEqual(6, saved["plan"]["estimatedHours"])
+
+    def test_entry_with_a_non_null_estimated_hours_and_task_hours_is_refused(self):
+        self.seed_feature()
+        self.assert_error(self.save(self.hours({"tokenizer": 1}, estimatedHours=3)), EXIT_BAD_ARGUMENTS, "estimatedHours")
+
+    def test_null_estimated_hours_with_task_hours_is_dropped(self):
+        self.seed_feature({"tokenizer": 2, "grammar": 1})
+        saved = self.assert_saved(self.save(self.hours({"tokenizer": 3}, estimatedHours=None)))
+        self.assertEqual(4, saved["plan"]["estimatedHours"])
+
+    def test_zero_negative_or_non_numeric_hours_are_refused(self):
+        self.seed_feature()
+        for value in (0, -1, "2", True, None, [1]):
+            with self.subTest(value=value):
+                self.assert_error(self.save(self.hours({"tokenizer": value})), EXIT_BAD_ARGUMENTS, "taskHours")
+
+    def test_empty_key_or_non_object_task_hours_is_refused(self):
+        self.seed_feature()
+        for value in ({"": 1}, [1], "x", 3):
+            with self.subTest(value=value):
+                self.assert_error(self.save(self.hours(value)), EXIT_BAD_ARGUMENTS, "taskHours")
+
+    def test_delivered_hours_can_be_rewritten_before_the_resize(self):
+        self.seed_feature(status="delivered")
+        self.assert_saved(self.save({"name": "A", "plan": {"deliveredHours": 6}}))
+        saved = self.assert_saved(self.save({"name": "A", "plan": {"deliveredHours": 8.5}}))
+        self.assertEqual(8.5, saved["plan"]["deliveredHours"])
+
+    def test_delivered_hours_is_ignored_with_a_warning_once_updated_story_points_is_set(self):
+        self.seed_feature(status="delivered", updatedStoryPoints=8, plan={"deliveredHours": 6})
+        result = self.save({"name": "A", "plan": {"deliveredHours": 9}})
+        self.assertEqual(6, self.assert_saved(result)["plan"]["deliveredHours"])
+        self.assertIn("deliveredHours 9 ignored for 'A'", result.err)
+
+    def test_zero_or_non_numeric_delivered_hours_are_refused(self):
+        self.seed_feature(status="delivered")
+        for value in (0, -2, "3", True):
+            with self.subTest(value=value):
+                self.assert_error(self.save({"name": "A", "plan": {"deliveredHours": value}}), EXIT_BAD_ARGUMENTS, "deliveredHours")
+
+    def test_hours_basis_accepts_only_hindsight(self):
+        self.seed_feature()
+        self.assertEqual("hindsight", self.assert_saved(self.save({"name": "A", "plan": {"hoursBasis": "hindsight"}}))
+                         ["plan"]["hoursBasis"])
+        for value in ("planned", 1, ""):
+            with self.subTest(value=value):
+                self.assert_error(self.save({"name": "A", "plan": {"hoursBasis": value}}), EXIT_BAD_ARGUMENTS, "hoursBasis")
+
+    def test_adapter_is_not_in_source_lists_and_load_does_not_write_an_empty_list(self):
+        saved = self.assert_saved(self.save({"name": "N", "description": "x", "effort": "x"}))
+        self.assertNotIn("adapter", saved["sources"])
+        self.seed_feature()
+        self.assertNotIn("adapter", self.assert_saved(self.save({"name": "A", "description": "y"}))["sources"])
+        saved = self.assert_saved(self.save({"name": "A", "sources": {"adapter": "superpowers"}}))
+        self.assertEqual("superpowers", saved["sources"]["adapter"])
+        saved = self.assert_saved(self.save({"name": "A", "sources": {"adapter": "mattpocock"}}))
+        self.assertEqual("mattpocock", saved["sources"]["adapter"])
+        self.assertIsNone(self.assert_saved(self.save({"name": "A", "sources": {"adapter": None}}))["sources"]["adapter"])
+        self.assert_error(self.save({"name": "A", "sources": {"adapter": 3}}), EXIT_BAD_ARGUMENTS, "sources.adapter")
+
+    def test_own_format_hours_still_come_through_estimated_hours(self):
+        self.seed(document(new_feature("B")))
+        saved = self.assert_saved(self.save({"name": "B", "plan": {"estimatedHours": 12.5}}))
+        self.assertEqual(12.5, saved["plan"]["estimatedHours"])
+        self.assertNotIn("taskHours", saved["plan"])
+
+
 OPUS = {"harness": "claude", "models": ["claude-opus-5-5"]}
 CODEX = {"harness": "codex", "models": ["gpt-5.5"]}
 

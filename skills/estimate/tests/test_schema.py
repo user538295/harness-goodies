@@ -188,6 +188,24 @@ class FeatureSchemaTest(SchemaTestCase):
         feature["git"]["linesAdded"] = 1.5
         self.assert_rejected(feature)
 
+    def test_the_task_hours_keys_and_the_adapter_are_optional_and_checked(self):
+        plan, sources = self.estimated["plan"], self.estimated["sources"]
+        self.assert_valid({**self.estimated, "plan": {**plan, "taskHours": {"tokenizer": 2, "grammar": 0.5}, "deliveredHours": 7.5,
+                                                      "hoursBasis": "hindsight"},
+                           "sources": {**sources, "adapter": "superpowers"}})
+        self.assert_valid({**self.estimated, "sources": {**sources, "adapter": None}})
+        for key, value in (("taskHours", {"a": 0}), ("taskHours", {"a": -1}), ("taskHours", {"a": "2"}), ("taskHours", [1]),
+                           ("deliveredHours", 0), ("deliveredHours", "3"), ("hoursBasis", "planned"), ("hoursBasis", None)):
+            with self.subTest(key=key, value=value):
+                self.assert_rejected({**self.estimated, "plan": {**plan, key: value}})
+        self.assert_rejected({**self.estimated, "sources": {**sources, "adapter": 3}})
+
+    def test_feature_without_the_new_keys_still_validates(self):
+        for feature in (self.delivered, self.estimated):
+            self.assertFalse({"taskHours", "deliveredHours", "hoursBasis"} & set(feature["plan"]))
+            self.assertNotIn("adapter", feature["sources"])
+            self.assert_valid(feature)
+
     def test_another_version_is_rejected(self):
         self.assert_rejected({**self.delivered, "version": 2})
 

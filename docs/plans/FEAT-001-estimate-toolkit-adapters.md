@@ -341,7 +341,7 @@ Every task is test-first: write the listed tests, see them fail for the right re
 
 #### Task 3.1 — `plan.taskHours`, `plan.deliveredHours`, `plan.hoursBasis` and `sources.adapter`: schema and save rules
 
-- [ ] **File**: [skills/estimate/feature.schema.json](skills/estimate/feature.schema.json), [skills/estimate/estimation/features.py](skills/estimate/estimation/features.py), [skills/estimate/estimation/store.py](skills/estimate/estimation/store.py), [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py)
+- [x] **File**: [skills/estimate/feature.schema.json](skills/estimate/feature.schema.json), [skills/estimate/estimation/features.py](skills/estimate/estimation/features.py), [skills/estimate/estimation/store.py](skills/estimate/estimation/store.py), [skills/estimate/estimation/commands.py](skills/estimate/estimation/commands.py)
 - **Estimate** · 4.0h
 - **Depends on**: Tasks 1.2, 2.6 (`save` takes the unit keys through `AdapterReader.read_set`; [skills/estimate/estimation/store.py](skills/estimate/estimation/store.py) was last edited by Task 2.1, which Task 2.6 follows, so the edits are ordered)
 - **Tests (TDD)** — write first — [skills/estimate/tests/test_save.py](skills/estimate/tests/test_save.py), [skills/estimate/tests/test_schema.py](skills/estimate/tests/test_schema.py):
