@@ -1,6 +1,7 @@
 """Evidence validator and merge (contract C5). A score needs a matched anchor and at least one reference to a real file inside the project at a line within
 the file; an item with a defect goes back for one re-score and, when still invalid, becomes an unscored row. Slices that read fewer files than the slice plan
-assigned, or failed, are reported as shortfalls."""
+assigned, or failed, are reported as shortfalls. An item several slices answered gets the mean of their scores, each weighted by the slice's
+estimated tokens."""
 import json
 import os
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from scoring.judge_prompts import SlicePlan
 
 MIN_SCORE = 1
 MAX_SCORE = 5
+MIN_SLICE_WEIGHT = 1  # a slice of empty files still has a vote, a tiny one
 UNSCORED_RATIONALE = "unscored: no valid evidence"
 
 
@@ -203,20 +205,22 @@ def validate(project_path: str, result: SliceResult) -> List[Rejection]:
     return [*result.malformed, *(Rejection(item.itemId, defect) for item in result.scores if (defect := checker.defect(item)))]
 
 
-def _round_half_up_mean(values: List[int]) -> int:
-    return (2 * sum(values) + len(values)) // (2 * len(values))
+def _round_half_up_weighted_mean(values: List[int], weights: List[int]) -> int:
+    total = sum(weights)
+    return (2 * sum(value * weight for value, weight in zip(values, weights)) + total) // (2 * total)
 
 
-def _combine(item_id: str, entries: List[Tuple[str, JudgedScore]]) -> JudgedScore:
-    """One row from the valid per-slice answers of an item (in slice order); no answer makes an unscored row."""
+def _combine(item_id: str, entries: List[Tuple[int, JudgedScore]]) -> JudgedScore:
+    """One row from the valid per-slice answers of an item, each with the weight of its slice (in slice order); no answer makes an unscored
+    row. A slice counts as much as the text it read: a one-file slice does not outvote a slice that read most of the code."""
     if not entries:
         return JudgedScore(item_id, None, False, None, (), UNSCORED_RATIONALE)
     evidence = tuple(dict.fromkeys(ref for _, item in entries for ref in item.evidence))
     rationale = " | ".join(item.rationale for _, item in entries)
-    scored = [(slice_id, item) for slice_id, item in entries if not item.notApplicable]
+    scored = [(weight, item) for weight, item in entries if not item.notApplicable]
     if not scored:
         return JudgedScore(item_id, None, True, None, evidence, rationale)
-    score = _round_half_up_mean([item.score for _, item in scored])
+    score = _round_half_up_weighted_mean([item.score for _, item in scored], [weight for weight, _ in scored])
     closest = min(scored, key=lambda entry: abs(entry[1].score - score))[1]
     return JudgedScore(item_id, score, False, closest.matchedAnchor, evidence, rationale)
 
@@ -228,6 +232,7 @@ class JudgmentMerger:
         self._checker = _Evidence(project_path)
         self._plan = slice_plan
         self._order = {part.id: number for number, part in enumerate(slice_plan.slices)}
+        self._weights = {part.id: max(part.estimated_tokens, MIN_SLICE_WEIGHT) for part in slice_plan.slices}
 
     def merge(self, results: Iterable[SliceResult]) -> MergeResult:
         results = list(results)
@@ -237,7 +242,8 @@ class JudgmentMerger:
                 answers = valid.setdefault(item.itemId, {})
                 if not self._checker.defect(item):
                     answers[result.sliceId] = item
-        rows = tuple(_combine(item_id, [(slice_id, answers[slice_id]) for slice_id in sorted(answers, key=self._slice_key)])
+        rows = tuple(_combine(item_id, [(self._weights.get(slice_id, MIN_SLICE_WEIGHT), answers[slice_id])
+                                        for slice_id in sorted(answers, key=self._slice_key)])
                      for item_id, answers in valid.items())
         return MergeResult(rows, find_shortfalls(self._plan, results, self._checker.root))
 

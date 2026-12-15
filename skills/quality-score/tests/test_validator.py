@@ -131,6 +131,21 @@ class MergeTest(ProjectTestCase):
         self.assertEqual(row.evidence, (EvidenceRef("a.py", 1), EvidenceRef("a.py", 2)))
         self.assertEqual(row.rationale, "r1 | r2")
 
+    def test_merge_weights_each_slice_by_the_size_of_what_it_read(self):
+        """A one-file slice must not outvote a slice that read most of the code: 2 over 9000 tokens and 5 over 1000 make 2.3, not 3.5."""
+        plan = SlicePlan((Slice("slice-1", ("a.py",), 9000), Slice("slice-2", ("src/b.py",), 1000)))
+        small = slice_of([judged("x", score=5, anchor="five")], slice_id="slice-2")
+        big = slice_of([judged("x", score=2, anchor="two")], slice_id="slice-1")
+        row = JudgmentMerger(self.root, plan).merge([small, big]).scores[0]
+        self.assertEqual((row.score, row.matchedAnchor), (2, "two"))
+
+    def test_merge_weight_counts_only_slices_that_scored_and_never_a_zero_slice_out(self):
+        plan = SlicePlan((Slice("slice-1", ("a.py",), 0), Slice("slice-2", ("src/b.py",), 5000), Slice("slice-3", ("src/b.py",), 9000)))
+        empty = slice_of([judged("x", score=5)], slice_id="slice-1")
+        not_applicable = slice_of([judged("x", score=None, evidence=(), not_applicable=True, anchor=None)], slice_id="slice-3")
+        row = JudgmentMerger(self.root, plan).merge([empty, slice_of([judged("x", score=1)], slice_id="slice-2"), not_applicable]).scores[0]
+        self.assertEqual(row.score, 1)  # slice-1 weighs 1 against 5000: 1.0008 rounds to 1, and slice-3 (9000) said not applicable
+
     def test_merge_anchor_tie_goes_to_lowest_slice_and_ignores_invalid_slice(self):
         first = slice_of([judged("x", score=2, anchor="first")], slice_id="slice-1")
         second = slice_of([judged("x", score=4, anchor="second")], slice_id="slice-2")
