@@ -420,7 +420,7 @@ flowchart LR
     - needs BE-21, FE-1 · completes S21
     - Tests
         - #unit_test — `test_skill_doc_names_extras_option` — the usage block names the option and what it does
-- [ ] **T-8** — Full rubric in the workbook and extras off #tester-role
+- [x] **T-8** — Full rubric in the workbook and extras off #tester-role
     - — · 3.0h
     - needs BE-16, BE-17, BE-18, BE-19, BE-20, BE-21, FE-6 · completes S21, S22, S24
     - Tests
