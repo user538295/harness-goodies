@@ -295,7 +295,7 @@ flowchart LR
         - #unit_test — `test_git_non_git_project_is_unavailable` — history items are unavailable outside git
         - #integration_test — `test_coverage_item_runs_no_tests` — scoring coverage spawns no test process
         - #integration_test — `test_no_coverage_report_row_typed_judged` — with no report the coverage row is judged and labelled
-- [ ] **BE-13** — Adapters for complexity, duplication and dependency cycles (tools found on `PATH`, unavailable otherwise) and scans for unresolvable imports and stub markers (signals for the AI slop item) #backend-role
+- [x] **BE-13** — Adapters for complexity, duplication and dependency cycles (tools found on `PATH`, unavailable otherwise) and scans for unresolvable imports and stub markers (signals for the AI slop item) #backend-role
     - Interface Adapter · 7.0h
     - needs BE-11 · completes S5
     - Tests

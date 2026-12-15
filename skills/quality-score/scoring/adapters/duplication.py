@@ -1,0 +1,44 @@
+"""The duplication adapter (contract C3, S5): the percentage of duplicated lines, from the `jscpd` copy-paste detector, which reads source text
+and runs none of it. jscpd writes its json report into a folder; the adapter gives it a temporary folder outside the project, so the project
+stays untouched. The report holds `statistics.total` (lines, percentage) and a `duplicates` list of clone pairs. A tool failure, an unreadable
+report or a project without lines has no measurement."""
+import json
+import os
+import tempfile
+
+from scoring.adapters.base import Measurement, MeasuringAdapter
+from scoring.detector import SKIPPED_FOLDERS
+
+TOOL_ID = "duplication"
+REPORT_FILE = "jscpd-report.json"
+EVIDENCE = "%s:%d-%d duplicates %s:%d-%d"
+IGNORE_GLOBS = ",".join("**/%s/**" % folder for folder in sorted(SKIPPED_FOLDERS))
+
+
+def _clone_location(clone, key):
+    return clone[key]["name"], clone[key]["start"], clone[key]["end"]
+
+
+class DuplicationAdapter(MeasuringAdapter):
+    tool_id = TOOL_ID
+    executable = "jscpd"
+
+    def measure(self, project_path: str, item_id: str) -> Measurement:
+        if not self.available():
+            return self.unavailable(item_id)
+        with tempfile.TemporaryDirectory(prefix="quality-score-jscpd-") as report_folder:
+            result = self._run([self._which(self.executable), ".", "--reporters", "json", "--output", report_folder, "--silent",
+                                "--ignore", IGNORE_GLOBS], project_path)
+            try:
+                with open(os.path.join(report_folder, REPORT_FILE), encoding="utf-8") as handle:
+                    report = json.load(handle)
+                total = report["statistics"]["total"]
+                if result.code != 0 or not total["lines"]:
+                    return self.unavailable(item_id)
+                value = float(total["percentage"])
+                clones = report.get("duplicates", [])
+                largest = max(clones, key=lambda clone: clone["lines"], default=None)
+                evidence = None if largest is None else EVIDENCE % (*_clone_location(largest, "firstFile"), *_clone_location(largest, "secondFile"))
+            except (OSError, ValueError, KeyError, TypeError):
+                return self.unavailable(item_id)
+        return self.ok(item_id, value, project_path, evidence)
