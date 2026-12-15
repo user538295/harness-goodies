@@ -1,7 +1,7 @@
 ---
 feature: Code Quality Scoring Skill
 plan: code-quality-scoring-team-plan.md
-status: draft        # draft → in-progress → done
+status: done         # draft → in-progress → done
 ---
 
 # CQS · Code Quality Scoring Skill — Task Breakdown
@@ -471,7 +471,7 @@ flowchart LR
 
 ### Phase 11 · Close-out
 
-- [ ] **T-12** — Project close-out & acceptance fact-check #tester-role
+- [x] **T-12** — Project close-out & acceptance fact-check #tester-role
     - — · 6.0h
     - needs all prior tasks · completes (acceptance gate)
     - Tests
