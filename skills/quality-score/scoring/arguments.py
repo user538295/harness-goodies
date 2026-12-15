@@ -1,5 +1,7 @@
 """The command line of `quality_score.py`: `detect [PATH]`, `plan [PATH]`, `validate --work-dir DIR RESULT...` and
-`build --work-dir DIR RESULT... [--rescore RESULT...] [--online]`; `--online` is the opt-in for online dependency lookups."""
+`build --work-dir DIR RESULT... [--rescore RESULT...] [--online] [--findings REPORT] [--ocr]`; `--online` is the opt-in for online
+dependency lookups, `--findings` names a saved clean-code-review report and `--ocr` runs `ocr scan` on the project: the two optional evidence
+sources, neither of which is touched unless asked for."""
 from dataclasses import dataclass
 from typing import Tuple
 
@@ -7,10 +9,12 @@ CURRENT_FOLDER = "."
 WORK_DIR_OPTION = "--work-dir"
 RESCORE_OPTION = "--rescore"
 ONLINE_OPTION = "--online"
+FINDINGS_OPTION = "--findings"
+OCR_OPTION = "--ocr"
 PATH_COMMANDS = ("detect", "plan")
 RESULT_COMMANDS = ("validate", "build")
 USAGE = ("usage: quality_score.py detect [PATH] | plan [PATH] | validate --work-dir DIR RESULT.json... | "
-         "build --work-dir DIR RESULT.json... [--rescore RESULT.json...] [--online]")
+         "build --work-dir DIR RESULT.json... [--rescore RESULT.json...] [--online] [--findings REPORT.txt] [--ocr]")
 
 
 class ArgumentError(Exception):
@@ -25,6 +29,8 @@ class Invocation:
     results: Tuple[str, ...] = ()
     rescores: Tuple[str, ...] = ()
     online: bool = False
+    findings: str = ""
+    ocr: bool = False
 
 
 def parse(argv) -> Invocation:
@@ -39,7 +45,7 @@ def parse(argv) -> Invocation:
 
 
 def _parse_results(command, rest):
-    work_dir, results, rescores, target, online = "", [], [], None, False
+    work_dir, results, rescores, target, online, findings, ocr = "", [], [], None, False, "", False
     index = 0
     while index < len(rest):
         word = rest[index]
@@ -56,6 +62,17 @@ def _parse_results(command, rest):
             if command != "build":
                 raise ArgumentError("%s only belongs to build" % ONLINE_OPTION)
             online = True
+        elif word == FINDINGS_OPTION:
+            if command != "build":
+                raise ArgumentError("%s only belongs to build" % FINDINGS_OPTION)
+            index += 1
+            if index >= len(rest):
+                raise ArgumentError("%s needs a file" % FINDINGS_OPTION)
+            findings = rest[index]
+        elif word == OCR_OPTION:
+            if command != "build":
+                raise ArgumentError("%s only belongs to build" % OCR_OPTION)
+            ocr = True
         elif word.startswith("--"):
             raise ArgumentError("unknown option %s" % word)
         else:
@@ -65,4 +82,5 @@ def _parse_results(command, rest):
         raise ArgumentError("%s is required" % WORK_DIR_OPTION)
     if not results:
         raise ArgumentError("give at least one result file")
-    return Invocation(command, work_dir=work_dir, results=tuple(results), rescores=tuple(rescores), online=online)
+    return Invocation(command, work_dir=work_dir, results=tuple(results), rescores=tuple(rescores), online=online,
+                      findings=findings, ocr=ocr)

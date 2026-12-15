@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from scoring.aggregate import SCORED
-from scoring.environment import NOT_STARTED_CODE
+from scoring.environment import NOT_STARTED_CODE, ProcessResult
 from scoring.rubric import CLEAN_CODE_REVIEW, EVIDENCE_SOURCES, OPEN_CODE_REVIEW
 
 OCR_COMMAND = ("ocr", "scan", "--format", "json", "--audience", "agent")
@@ -60,6 +60,11 @@ class _Outcome:
     records: Tuple[EvidenceRecord, ...] = ()
     ran: bool = False
     notes: Tuple[str, ...] = ()
+
+
+def never_run(argv, cwd):
+    """A process runner that starts nothing: the source behind it was not asked for, so it counts as absent."""
+    return ProcessResult(NOT_STARTED_CODE, "", "not requested")
 
 
 def item_for(rules: Dict[str, Dict[str, str]], source: str, rule_id: str) -> Optional[str]:

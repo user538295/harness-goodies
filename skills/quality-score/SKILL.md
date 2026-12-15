@@ -55,10 +55,19 @@ It prints one entry per result: `sliceId` and the `rescore` list of items whose 
 ## Step 4 — Build the workbook
 
 ```
-python3 "$BASE/quality_score.py" build --work-dir <workDir> <result files...> [--rescore <rescore files...>]
+python3 "$BASE/quality_score.py" build --work-dir <workDir> <result files...> [--rescore <rescore files...>] [--findings <report file>] --ocr
 ```
 
-It writes the workbook to the current folder and prints its path and `overall score: <value>`. Lines on stderr starting with `quality-score: note:` name slices that read fewer files than assigned and files that could not be read: pass them on as notes.
+It writes the workbook to the current folder and prints its path and `overall score: <value>`. Lines on stderr starting with `quality-score: note:` name slices that read fewer files than assigned, files that could not be read and optional evidence sources that failed: pass them on as notes. `--findings` and `--ocr` are explained next; leave `--findings` out when there is no report.
+
+### Optional evidence sources
+
+Two optional sources add findings as extra `file:line` evidence on the rubric items they map to. Both look at the project's files as they are now, never on commits, and both are optional: the run is the same without them.
+
+- **clean-code-review**: when that skill is installed, run it on every file of the project before `build`, in the project folder, with the files of all slices from `plan` as its explicit file targets (whole files, not a diff). Save the report it prints, exactly as printed, to `<workDir>/clean-code-review.txt` and pass that file to `build` as `--findings`. Only its finding lines are read.
+- **open-code-review**: `build` runs `ocr scan --format json` itself on the whole project (the project's files, not a diff) when `--ocr` is given. Always pass `--ocr`; with `ocr` not installed nothing runs. You run nothing yourself for this source.
+
+A failed or absent source only adds a note and never stops the run. A source that is not installed is simply not run. When a source fails (clean-code-review ends with an error or `ocr scan` exits non-zero, for example for want of a configured provider), `build` or you pass on one `quality-score: note:` line naming the source and the reason, and the run continues with the evidence it has: for clean-code-review, leave `--findings` out. Run Info lists each source as `ran` or `not run`; both are normal outcomes.
 
 ### Measured items and the fallback label
 

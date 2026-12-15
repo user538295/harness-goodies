@@ -329,7 +329,7 @@ flowchart LR
         - #integration_test — `test_absent_source_run_info_shows_not_run` — with a source absent the run completes and Run Info shows it as "not run"
         - #integration_test — `test_failing_ocr_stub_visible_note_run_continues` — a failing `ocr` stub adds a note and the run completes
         - #integration_test — `test_fixture_findings_add_evidence_to_items` — fixture clean-code-review finding files and fixture `ocr scan` output add evidence to the mapped rows
-- [ ] **FE-4** — SKILL.md says how each optional source is run on the project's files (clean-code-review on all files, `ocr scan` on the project), and that a failed source only adds a note #frontend-role
+- [x] **FE-4** — SKILL.md says how each optional source is run on the project's files (clean-code-review on all files, `ocr scan` on the project), and that a failed source only adds a note #frontend-role
     - Presentation · 2.0h
     - needs BE-14, FE-1 · completes S12
     - Tests

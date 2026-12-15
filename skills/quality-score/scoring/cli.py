@@ -10,6 +10,7 @@ from scoring.aggregate import build_rows, summarize
 from scoring.arguments import ArgumentError, parse
 from scoring.detector import detect
 from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
+from scoring.evidence import EvidenceIngester, attach, never_run, note_lines, run_info_facts
 from scoring.rubric import not_applicable_ids
 from scoring.validator import JudgmentMerger, parse_slice_result, validate
 
@@ -98,15 +99,19 @@ def _build(invocation, environment, skill_dir):
     merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
     profile = run_plan.profile
     measured = measure_items(rubric, measuring_adapters(environment, invocation.online), run_plan.project_path, invocation.online)
-    rows = build_rows(rubric, merged, measured.results, not_applicable_ids(rubric, profile.layers))
+    evidence = EvidenceIngester(rubric.evidence_rules, environment.run if invocation.ocr else never_run, invocation.findings or None
+                                ).ingest(run_plan.project_path)
+    rows = attach(build_rows(rubric, merged, measured.results, not_applicable_ids(rubric, profile.layers)), evidence.records)
     summary = summarize(rubric, rows)
     assigned = set(run_plan.slice_plan.assigned_files)
     files_read = len(assigned.intersection(name for result in results for name in result.filesRead))
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
-                   workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile))
+                   workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile),
+                   run_info_facts(evidence))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
-    return "%s\noverall score: %s\n" % (path, overall), _notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + list(measured.notes)
+    notes = _notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + list(measured.notes) + note_lines(evidence)
+    return "%s\noverall score: %s\n" % (path, overall), notes
 
 
 COMMANDS = {"detect": _detect, "plan": _plan, "validate": _validate, "build": _build}
