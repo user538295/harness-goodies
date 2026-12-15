@@ -11,11 +11,12 @@ Audits a project and writes one workbook with a 1-5 score per rubric item, the a
 
 ## Usage
 
-`/quality-score [PATH] [--online]`
+`/quality-score [PATH] [--online] [--no-extras]`
 
 - `PATH` is the project folder to audit. Without it, the current folder is audited.
 - The workbook `quality-score-<project>-<date>.xlsx` is written to the **current folder**, also when that folder is inside the audited project.
 - `--online` is the opt-in for online dependency lookups, see "Online dependency lookups (opt-in)" in Step 4. Without it the run makes no network call.
+- `--no-extras` switches the extra items off for the whole run: they are not judged, not measured, not scored and not counted in "scored X of Y"; only the 12 core areas are scored. Pass it to `plan` only (Step 1): `plan` records it in the working folder and every later step follows it. Without it the extra items are scored.
 
 ## Step 0 — Locate the scripts
 
@@ -28,8 +29,10 @@ BASE=""; for d in "${QUALITY_SCORE_HOME:-}" .agents/skills/quality-score .claude
 ## Step 1 — Plan the run
 
 ```
-python3 "$BASE/quality_score.py" plan [PATH]
+python3 "$BASE/quality_score.py" plan [PATH] [--no-extras]
 ```
+
+Add `--no-extras` only when the user passed it to `/quality-score`; the later commands (`validate`, `build`) take no such option.
 
 `plan` detects the project itself (name, commit, languages, layers); `python3 "$BASE/quality_score.py" detect [PATH]` prints that project profile alone and is only needed to inspect it. `plan` prints one JSON object: `workDir` (a working folder outside the project), `slices` (each with `id`, `promptFile` and the `files` assigned to it) and `skippedFiles`. An empty `slices` list means the project has no readable files: report that in one line and stop. Lines on stderr that start with `quality-score:` are warnings, notes or errors: pass them on to the user as they are; an error line (non-zero exit) ends the run.
 

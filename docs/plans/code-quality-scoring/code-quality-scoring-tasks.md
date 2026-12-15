@@ -415,7 +415,7 @@ flowchart LR
     - Tests
         - #unit_test — `test_extras_off_excluded_from_totals` — extras do not count in totals
         - #integration_test — `test_extras_off_workbook_totals_exclude_extras` — a run with the option writes a workbook whose "scored X of Y" excludes the extras
-- [ ] **FE-6** — SKILL.md names the option that switches extras off #frontend-role
+- [x] **FE-6** — SKILL.md names the option that switches extras off #frontend-role
     - Presentation · 1.0h
     - needs BE-21, FE-1 · completes S21
     - Tests

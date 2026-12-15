@@ -16,6 +16,7 @@ WARNING_STEP = re.compile(r"^## Step 1 .*?^### Size and cost warning\n(?P<body>.
 MEASURE_HEADING = re.compile(r"^#{2,3} Measured items", re.MULTILINE)
 SOURCES_STEP = re.compile(r"^#{2,3} Optional evidence sources[^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 ONLINE_STEP = re.compile(r"^#{2,3} Online dependency lookups[^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
+USAGE_BLOCK = re.compile(r"^## Usage\n(?P<body>.*?)(?=^## )", re.DOTALL | re.MULTILINE)
 JUDGE_STEP = re.compile(r"^## Step 2 [^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 NO_PROJECT_CODE = re.compile(r"never (?:runs|executes) (?:the project's own code|project code)", re.IGNORECASE)
 QUESTION_WORDING = re.compile(r"ask the user|\bconfirm|wait for (?:the user|approval|confirmation)|ask for approval|AskUserQuestion",
@@ -83,6 +84,20 @@ class SkillDocTest(unittest.TestCase):
         self.assertRegex(body, r"(?i)lookup fails[^.]*judged[^.]*note|fails[^.]*falls back to judged")
         self.assertIn("judged (tool unavailable)", body)
         self.assertEqual([], QUESTION_WORDING.findall(body))
+
+    def test_skill_doc_names_extras_option(self):
+        found = USAGE_BLOCK.search(skill_text())
+        self.assertIsNotNone(found, "SKILL.md has no 'Usage' part")
+        body = found.group("body")
+        self.assertIn("/quality-score [PATH] [--online] [--no-extras]", body)
+        option = re.search(r"(?m)^- `--no-extras`[^\n]*", body)
+        self.assertIsNotNone(option, "the usage block does not describe --no-extras")
+        text = option.group(0)
+        self.assertRegex(text, r"(?i)extra items")
+        self.assertRegex(text, r"(?i)not (?:judged|scored)")
+        self.assertRegex(text, r"(?i)not counted in .scored X of Y.")
+        self.assertRegex(text, r"(?i)`plan`")
+        self.assertEqual([], QUESTION_WORDING.findall(text))
 
     def test_skill_doc_serial_fallback_without_subagents(self):
         found = JUDGE_STEP.search(skill_text())
