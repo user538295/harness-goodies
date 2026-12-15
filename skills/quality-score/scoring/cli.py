@@ -13,7 +13,7 @@ from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
 from scoring.evidence import EvidenceIngester, attach, never_run, note_lines, run_info_facts
 from scoring.rubric import not_applicable_ids
 from scoring.signals import gather
-from scoring.validator import JudgmentMerger, find_shortfalls, parse_slice_result, validate
+from scoring.validator import JudgmentMerger, find_shortfalls, parse_slice_result, relative_path, validate
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
@@ -85,10 +85,13 @@ def _read_result(path):
 def _validate(invocation, environment, skill_dir):
     run_plan = workdir.load(invocation.work_dir)
     results = [_read_result(path) for path in invocation.results]
-    unread = {shortfall.sliceId: list(shortfall.unreadFiles) for shortfall in find_shortfalls(run_plan.slice_plan, results)}
+    unread = {shortfall.sliceId: list(shortfall.unreadFiles)
+              for shortfall in find_shortfalls(run_plan.slice_plan, results, run_plan.project_path)}
     report = [{"sliceId": result.sliceId,
                "rescore": [{"itemId": item.itemId, "reason": item.reason} for item in validate(run_plan.project_path, result)],
                "unreadFiles": unread.get(result.sliceId, [])} for result in results]
+    answered = {result.sliceId for result in results}
+    report.extend({"sliceId": slice_id, "rescore": [], "unreadFiles": files} for slice_id, files in unread.items() if slice_id not in answered)
     return _json(report), []
 
 
@@ -113,7 +116,7 @@ def _build(invocation, environment, skill_dir):
     rows = attach(build_rows(rubric, merged, measured.results, not_applicable_ids(rubric, profile.layers)), evidence.records)
     summary = summarize(rubric, rows)
     assigned = set(run_plan.slice_plan.assigned_files)
-    files_read = len(assigned.intersection(name for result in results for name in result.filesRead))
+    files_read = len(assigned.intersection(relative_path(name, run_plan.project_path) for result in results for name in result.filesRead))
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
                    workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile),
                    run_info_facts(evidence))

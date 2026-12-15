@@ -110,6 +110,8 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn("`unreadFiles`", body)
         self.assertRegex(body, r"(?i)unread files[^.]*(?:again|re-?read)|(?:again|re-?read)[^.]*unread files")
         self.assertRegex(body, r"(?i)at most two rounds")
+        self.assertRegex(body, r"(?i)validate again with every result file")
+        self.assertRegex(body, r"(?i)slice[^.]*no result file[^.]*unread|no result file[^.]*every file[^.]*unread")
         self.assertEqual([], QUESTION_WORDING.findall(body))
 
     def test_skill_doc_names_the_python_it_needs(self):

@@ -88,6 +88,8 @@ class CliCase(unittest.TestCase):
             paths.append(path)
         return paths
 
+
+class FlowTest(CliCase):
     def test_validate_lists_assigned_files_the_judge_did_not_read(self):
         plan = self.plan()
         [path] = self.write_results(plan, self.cwd)
@@ -108,8 +110,20 @@ class CliCase(unittest.TestCase):
         self.assertEqual((0, ""), (code, err))
         self.assertEqual([[]], [entry["unreadFiles"] for entry in json.loads(out)])
 
+    def test_validate_lists_a_slice_that_has_no_result_as_wholly_unread(self):
+        """A judging agent that failed or never wrote its file leaves no result: it must come back as a slice to send out again."""
+        make_files(self.project, {"big/%d.py" % number: "x = 1\n" * 21000 for number in range(2)})  # about 63000 tokens: two slices
+        plan = self.plan()
+        self.assertEqual(2, len(plan["slices"]))
+        first, second = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], first])
+        self.assertEqual((0, ""), (code, err))
+        report = {entry["sliceId"]: entry for entry in json.loads(out)}
+        self.assertEqual([], report[plan["slices"][0]["id"]]["unreadFiles"])
+        self.assertEqual((plan["slices"][1]["files"], []), (report[plan["slices"][1]["id"]]["unreadFiles"], report[plan["slices"][1]["id"]]["rescore"]))
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], first, second])
+        self.assertEqual([[], []], [entry["unreadFiles"] for entry in json.loads(out)])
 
-class FlowTest(CliCase):
     def test_detect_defaults_to_current_folder(self):
         code, out, err = self.invoke(["detect"], self.project)
         self.assertEqual((0, ""), (code, err))

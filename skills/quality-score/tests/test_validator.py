@@ -171,9 +171,16 @@ class MergeTest(ProjectTestCase):
         first = slice_of([], assigned=("a.py", "b.py", "c.py"), read=("a.py",))
         again = slice_of([], assigned=("b.py",), read=("b.py",))
         self.assertEqual([("slice-1", ("b.py", "c.py")), ("slice-2", ("d.py",))],
-                         [(s.sliceId, s.unreadFiles) for s in find_shortfalls(plan, [first])])
+                         [(s.sliceId, s.unreadFiles) for s in find_shortfalls(plan, [first], self.root)])
         self.assertEqual([("slice-1", ("c.py",)), ("slice-2", ("d.py",))],
-                         [(s.sliceId, s.unreadFiles) for s in find_shortfalls(plan, [first, again])])
+                         [(s.sliceId, s.unreadFiles) for s in find_shortfalls(plan, [first, again], self.root)])
+
+    def test_shortfalls_accept_absolute_and_dot_slash_paths_of_the_files_read(self):
+        """The prompt says to read `<project root>/<file>`, so an agent may list what it read that way."""
+        plan = SlicePlan((Slice("slice-1", ("a.py", "sub/b.py", "c.py"), 1),))
+        read = (os.path.join(self.root, "a.py"), "./sub/b.py", "/elsewhere/c.py")
+        found = find_shortfalls(plan, [slice_of([], assigned=("a.py",), read=read)], self.root)
+        self.assertEqual([("slice-1", ("c.py",))], [(s.sliceId, s.unreadFiles) for s in found])
 
     def test_validate_against_real_tree_on_disk(self):
         result = parse_slice_result(answer_text(answer("i1", evidence=[{"file": "src/b.py", "line": 1}]),

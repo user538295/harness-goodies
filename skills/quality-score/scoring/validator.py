@@ -199,17 +199,26 @@ class JudgmentMerger:
                     answers[result.sliceId] = item
         rows = tuple(_combine(item_id, [(slice_id, answers[slice_id]) for slice_id in sorted(answers, key=self._slice_key)])
                      for item_id, answers in valid.items())
-        return MergeResult(rows, find_shortfalls(self._plan, results))
+        return MergeResult(rows, find_shortfalls(self._plan, results, self._checker.root))
 
     def _slice_key(self, slice_id: str):
         return self._order.get(slice_id, len(self._order)), slice_id
 
 
-def find_shortfalls(slice_plan: SlicePlan, results: Iterable[SliceResult]) -> Tuple[Shortfall, ...]:
-    """The slices of the plan with assigned files that no result of that slice lists as read (a slice without any result has all of them)."""
+def relative_path(path: str, project_path: str) -> str:
+    """`path` as the plan names a file: relative to the project and '/'-separated; an absolute path inside the project loses the project
+    folder and `./` is dropped, a path outside the project stays as it is."""
+    root = os.path.realpath(project_path)
+    relative = os.path.relpath(os.path.realpath(os.path.join(root, path)), root)
+    return path if relative == os.pardir or relative.startswith(os.pardir + os.sep) else relative.replace(os.sep, "/")
+
+
+def find_shortfalls(slice_plan: SlicePlan, results: Iterable[SliceResult], project_path: str) -> Tuple[Shortfall, ...]:
+    """The slices of the plan with assigned files that no result of that slice lists as read (a slice without any result has all of them).
+    A file counts as read however the agent wrote its path: relative, with `./`, or absolute inside `project_path`."""
     read: Dict[str, set] = {}
     for result in results:
-        read.setdefault(result.sliceId, set()).update(result.filesRead)
+        read.setdefault(result.sliceId, set()).update(relative_path(path, project_path) for path in result.filesRead)
     shortfalls = []
     for part in slice_plan.slices:
         seen = read.get(part.id, set())
