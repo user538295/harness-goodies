@@ -42,7 +42,7 @@ For a very large project `plan` also prints `quality-score: note: this project i
 Each slice is judged against its own prompt file, which holds the applicable rubric items with their 1/3/5 anchors, the assigned files and the exact result shape.
 
 - Start one judging agent per slice, in parallel, each told to follow the `promptFile` of its slice, read every assigned file, and write its answer (the JSON object only) to `<workDir>/<slice id>.result.json`.
-- With no subagent tool, judge the slices yourself one after another in the same way. Every slice is judged either way; none is skipped.
+- With no subagent tool, judge the slices yourself one after another, in the order `plan` listed them, each in the same way: follow its `promptFile`, read every assigned file and write the JSON object to `<workDir>/<slice id>.result.json`. Every slice is judged either way; none is skipped, merged with another or cut short to save time, and no file is left unread. When every slice has its result file, continue with Step 3 exactly as after a parallel run.
 
 ## Step 3 — Validate the evidence
 

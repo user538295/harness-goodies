@@ -446,7 +446,7 @@ flowchart LR
 
 ### Phase 10 · Run it on every harness, with or without subagents *(the finished skill is found and runs everywhere)*
 
-- [ ] **FE-7** — SKILL.md: slices run one after another when the harness has no subagent tool #frontend-role
+- [x] **FE-7** — SKILL.md: slices run one after another when the harness has no subagent tool #frontend-role
     - Presentation · 2.0h
     - needs FE-1 · completes S34
     - Tests
