@@ -41,6 +41,7 @@ def save(work_dir, run_plan, rubric_source, prompts):
         "profile": profile_document(profile),
         "slices": [{"id": part.id, "files": list(part.files), "estimatedTokens": part.estimated_tokens} for part in plan.slices],
         "skippedFiles": list(plan.skipped_files),
+        "generatedFiles": list(plan.generated_files),
         "extras": run_plan.extras,
     }
     try:
@@ -64,7 +65,7 @@ def load(work_dir):
         return RunPlan(document["projectPath"],
                        ProjectProfile(profile["name"], profile["commit"], tuple(profile["languages"]), Layers(**profile["layers"]),
                                       Size(**profile["size"])),
-                       SlicePlan(parts, tuple(document["skippedFiles"])), os.path.join(work_dir, RUBRIC_SNAPSHOT), document["extras"])
+                       SlicePlan(parts, tuple(document["skippedFiles"]), tuple(document["generatedFiles"])), os.path.join(work_dir, RUBRIC_SNAPSHOT), document["extras"])
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ProjectError("work folder %s has no usable plan (run plan first): %s" % (work_dir, error)) from error
 

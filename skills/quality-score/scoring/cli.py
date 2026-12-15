@@ -70,7 +70,8 @@ def _plan(invocation, environment, skill_dir):
     workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source, extras), source, prompts)
     slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
     warning = run_info.warn(profile)
-    return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files)}), [warning.message] if warning else []
+    return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files),
+                  "generatedFiles": list(plan.generated_files)}), [warning.message] if warning else []
 
 
 def _validate(invocation, environment, skill_dir):
@@ -84,11 +85,13 @@ def _unscored_note(rows):
     return ["%d item(s) have no valid evidence and are not in the overall score" % unscored] if unscored else []
 
 
-def _notes(shortfalls, skipped):
+def _notes(shortfalls, skipped, generated=()):
     notes = ["slice %s: %d assigned file(s) were not read: %s" % (item.sliceId, len(item.unreadFiles), ", ".join(item.unreadFiles))
              for item in shortfalls]
     if skipped:
         notes.append("%d file(s) could not be read and were skipped: %s" % (len(skipped), ", ".join(skipped)))
+    if generated:
+        notes.append(run_info.generated_files_note(generated))
     return notes
 
 
@@ -107,12 +110,13 @@ def _build(invocation, environment, skill_dir):
     assigned = set(run_plan.slice_plan.assigned_files)
     files_read = len(assigned.intersection(relative_path(name, run_plan.project_path) for result in results for name in result.filesRead))
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
-                   workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile),
+                   workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read,
+                   run_info.size_facts(profile) + run_info.left_out_facts(run_plan.slice_plan),
                    run_info_facts(evidence), item_facts(rows))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
     notes = (["cannot use result file %s: %s" % (problem.file, problem.error) for problem in problems]
-             + _notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + _unscored_note(rows) + list(measured.notes) + note_lines(evidence))
+             + _notes(merged.shortfalls, run_plan.slice_plan.skipped_files, run_plan.slice_plan.generated_files) + _unscored_note(rows) + list(measured.notes) + note_lines(evidence))
     return "%s\noverall score: %s\n" % (path, overall), notes
 
 

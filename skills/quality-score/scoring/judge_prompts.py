@@ -1,4 +1,4 @@
-"""Judge slicing and prompts (contract C5). Every readable text file of the project goes to exactly one slice, in the detector's deterministic walk order (folder by
+"""Judge slicing and prompts (contract C5). Every readable text file of the project, generated files apart, goes to exactly one slice, in the detector's deterministic walk order (folder by
 folder, names sorted inside a folder); a slice closes when the next file would push it past SLICE_TOKEN_BUDGET estimated tokens (a single larger file gets a slice
 of its own), so a large repository splits across parallel judging agents. A prompt is generated from the rubric: each applicable
 item with its id, area and 1/3/5 anchors (and, for an item that lists them, the measured signals gathered by `scoring.signals`), the
@@ -53,6 +53,7 @@ class Slice:
 class SlicePlan:
     slices: Tuple[Slice, ...]
     skipped_files: Tuple[str, ...] = ()
+    generated_files: Tuple[str, ...] = ()
 
     @property
     def assigned_files(self):
@@ -61,12 +62,13 @@ class SlicePlan:
 
 def plan_slices(project_path, token_budget=SLICE_TOKEN_BUDGET):
     """The slice plan of the project's files (relative, '/'-separated paths); an empty project has no slices. Files and
-    folders that could not be read are listed in `skipped_files`. Raises ProjectError when the path is not a folder."""
+    folders that could not be read are listed in `skipped_files`; lockfiles, minified bundles and source maps (`is_generated`) belong to no
+    slice and are listed in `generated_files`. Raises ProjectError when the path is not a folder."""
     root = os.path.abspath(project_path)
     if not os.path.isdir(root):
         raise ProjectError("project path %s is not a folder" % project_path)
-    slices, files, tokens, skipped = [], [], 0, []
-    for folder, name, counted in walk_text_files(root, skipped):
+    slices, files, tokens, skipped, generated = [], [], 0, [], []
+    for folder, name, counted in walk_text_files(root, skipped, generated):
         size = counted[1] // CHARS_PER_TOKEN
         if files and tokens + size > token_budget:
             slices.append((files, tokens))
@@ -77,7 +79,7 @@ def plan_slices(project_path, token_budget=SLICE_TOKEN_BUDGET):
         slices.append((files, tokens))
     return SlicePlan(tuple(Slice("%s%d" % (SLICE_ID_PREFIX, number), tuple(paths), size)
                            for number, (paths, size) in enumerate(slices, 1)),
-                     tuple(skipped))
+                     tuple(skipped), tuple(generated))
 
 
 def judged_items(rubric, layers, measured_ids=()):

@@ -158,6 +158,11 @@ class SkillDocTest(unittest.TestCase):
         self.assertRegex(text, r"(?i)continue with Step 3")
         self.assertEqual([], QUESTION_WORDING.findall(text))
 
+    def test_skill_doc_says_generated_files_are_in_no_slice(self):
+        text = skill_text()
+        self.assertRegex(text, r"`generatedFiles` \(lockfiles, minified bundles and source maps[^)]*in no slice")
+        self.assertNotIn("no file is left unread", text)
+
     def test_skill_doc_keeps_the_start_folder_for_every_command(self):
         sentence = re.search(r"(?i)[^.\n]*never `cd`[^.\n]*\.", skill_text())
         self.assertIsNotNone(sentence, "SKILL.md does not forbid changing the current folder")

@@ -13,6 +13,11 @@ from scoring.errors import ProjectError
 SKIPPED_FOLDERS = frozenset({
     ".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".idea", ".tox", "target", "vendor", "bin", "obj",
     ".next", "coverage", "htmlcov", "pods", ".gradle"})
+# Files a tool wrote and nobody reads: lockfiles, minified bundles and source maps. They can run to megabytes, no judge can read them as code, and
+# a lockfile is already measured by the dependency adapters, so judging leaves them out and the plan lists them.
+GENERATED_NAMES = frozenset({"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "go.sum", "package.resolved", "packages.lock.json",
+                             "gradle.lockfile"})
+GENERATED_SUFFIXES = (".lock", ".min.js", ".min.css", ".js.map", ".css.map")
 LANGUAGES = {
     ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
     ".ts": "TypeScript", ".tsx": "TypeScript", ".mts": "TypeScript", ".cts": "TypeScript", ".java": "Java", ".kt": "Kotlin",
@@ -101,16 +106,27 @@ def detect(project_path, environment):
                           Size(files, lines, characters // CHARS_PER_TOKEN))
 
 
-def walk_text_files(root, skipped=None):
-    """Yields (folder, name, (lines, characters)) of every readable text file under `root`, skipping SKIPPED_FOLDERS and links.
-    The order is deterministic whatever the file system returns: folder by folder (a folder before its subfolders, folders
-    compared part by part), names sorted inside a folder. When `skipped` is a list, the paths (relative to `root`,
-    '/'-separated) of files and folders that exist but could not be read are appended to it, in the same order."""
-    found, unreadable = [], []
+def is_generated(name):
+    """Whether a file name is a lockfile, minified bundle or source map (see GENERATED_NAMES)."""
+    lowered = name.lower()
+    return lowered in GENERATED_NAMES or lowered.endswith(GENERATED_SUFFIXES)
+
+
+def walk_text_files(root, skipped=None, generated=None):
+    """Yields (folder, name, (lines, characters)) of every readable text file under `root`, skipping SKIPPED_FOLDERS, links and generated
+    files (is_generated). The order is deterministic whatever the file system returns: folder by folder (a folder before its subfolders,
+    folders compared part by part), names sorted inside a folder. When `skipped` is a list, the paths (relative to `root`, '/'-separated)
+    of files and folders that exist but could not be read are appended to it, in the same order; `generated` collects the generated
+    files the same way."""
+    found, unreadable, left_out = [], [], []
     for folder, subfolders, names in os.walk(root, onerror=lambda error: unreadable.append(error.filename)):
         subfolders[:] = [name for name in subfolders if _walkable(folder, name)]
         for name in names:
             path = os.path.join(folder, name)
+            if is_generated(name):
+                if _is_regular_file(path):
+                    left_out.append(path)
+                continue
             try:
                 counted = _count(path)
             except OSError:
@@ -122,6 +138,16 @@ def walk_text_files(root, skipped=None):
         yield folder, name, counted
     if skipped is not None:
         skipped.extend(sorted(_relative(root, path) for path in unreadable))
+    if generated is not None:
+        generated.extend(sorted(_relative(root, path) for path in left_out))
+
+
+def _is_regular_file(path):
+    """Whether `path` is a regular file: a link or special file is never listed, whatever its name."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
 
 
 def _parts(root, folder):

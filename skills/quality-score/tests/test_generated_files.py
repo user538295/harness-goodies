@@ -1,0 +1,95 @@
+"""Generated files (lockfiles, minified bundles, source maps) are left out of judging, listed in the plan, noted in the build and counted in Run Info."""
+import json
+import os
+
+from openpyxl import load_workbook
+
+from scoring.adapters.duplication import DuplicationAdapter
+from scoring.detector import detect, is_generated
+from scoring.environment import Environment, ProcessResult
+from scoring.judge_prompts import plan_slices
+from tests.support import make_files
+from tests.test_adapters_analyzers import JSCPD_REPORT, fake_run, finder
+from tests.test_cli import CliCase
+
+GENERATED = {"package-lock.json": "{" + '"x": 1,' * 5000 + "}\n", "yarn.lock": "a@1:\n" * 2000, "dist-bundle/app.min.js": "var a=1;" * 3000,
+             "web/site.min.css": "a{}" * 1000, "web/app.js.map": '{"version":3}', "go.sum": "mod v1 h1:abc\n" * 500}
+SOURCES = {"app/main.py": "def main():\n    return 1\n", "locks.py": "LOCK = 1\n", "docs/unlock.md": "text\n"}
+
+
+class GeneratedNameTests(CliCase):
+    def test_lockfiles_bundles_and_maps_are_generated_and_sources_are_not(self):
+        for name in ("package-lock.json", "PACKAGE-LOCK.JSON", "yarn.lock", "Cargo.lock", "poetry.lock", "pnpm-lock.yaml", "go.sum",
+                     "app.min.js", "site.min.css", "app.js.map", "site.css.map", "npm-shrinkwrap.json", "Package.resolved"):
+            self.assertTrue(is_generated(name), name)
+        for name in ("locks.py", "unlock.md", "lock.py", "minimal.js", "main.map.py", "package.json", "sum.go", "readme.md"):
+            self.assertFalse(is_generated(name), name)
+
+
+class PlanTests(CliCase):
+    def setUp(self):
+        super().setUp()
+        make_files(self.project, {**GENERATED, **SOURCES})
+
+    def test_generated_files_are_in_no_slice_and_are_listed_apart(self):
+        plan = plan_slices(self.project)
+        self.assertEqual(sorted(("app/main.py", "locks.py", "docs/unlock.md", "tests/test_main.py", "app/util.py")), sorted(plan.assigned_files))
+        self.assertEqual(sorted(GENERATED), sorted(plan.generated_files))
+        self.assertEqual((), plan.skipped_files)
+
+    def test_one_huge_lockfile_does_not_make_a_slice(self):
+        make_files(self.project, {"package-lock.json": "x" * 4 * 500_000})
+        self.assertEqual(1, len(plan_slices(self.project).slices))
+
+    def test_size_facts_count_only_what_the_judges_read(self):
+        without = detect(self.project, Environment(run=lambda argv, cwd: ProcessResult(128, "", ""))).size
+        make_files(self.project, {"extra-lock/yarn.lock": "x" * 4000})
+        with_more = detect(self.project, Environment(run=lambda argv, cwd: ProcessResult(128, "", ""))).size
+        self.assertEqual(without, with_more)
+        self.assertEqual(len(plan_slices(self.project).assigned_files), without.files)
+
+    def test_plan_names_the_generated_files(self):
+        plan = self.plan()
+        self.assertEqual(sorted(GENERATED), plan["generatedFiles"])
+        self.assertEqual([], plan["skippedFiles"])
+
+    def test_build_notes_the_generated_files_and_run_info_counts_them(self):
+        plan = self.plan()
+        paths = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + paths)
+        self.assertEqual(0, code)
+        self.assertIn("quality-score: note: %d generated file(s) were left out of judging" % len(GENERATED), err)
+        self.assertIn("package-lock.json", err)
+        info = {row[0]: row[1] for row in load_workbook(out.splitlines()[0])["Run Info"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual(len(GENERATED), info["Generated files left out"])
+        for folder in ("node_modules", ".git"):
+            self.assertIn(folder, info["Skipped folders"])
+
+    def test_a_long_generated_list_is_cut_in_the_note_but_counted_whole(self):
+        make_files(self.project, {"lockdir/%02d.min.js" % number: "x" for number in range(40)})
+        plan = self.plan()
+        paths = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + paths)
+        self.assertEqual(0, code)
+        note = next(line for line in err.splitlines() if "generated file(s)" in line)
+        self.assertIn("%d generated file(s)" % (len(GENERATED) + 40), note)
+        self.assertIn("more", note)
+        self.assertLess(len(note), 1500)
+
+    def test_no_generated_files_leaves_no_note(self):
+        for name in GENERATED:
+            os.remove(os.path.join(self.project, *name.split("/")))
+        plan = self.plan()
+        paths = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + paths)
+        self.assertEqual((0, ""), (code, err))
+
+
+class JscpdIgnoresGeneratedTests(CliCase):
+    def test_generated_files_are_not_measured_for_duplication(self):
+        calls = []
+        DuplicationAdapter(finder("jscpd"), fake_run("", writes={"jscpd-report.json": json.dumps(JSCPD_REPORT)}, calls=calls)).measure("/p", "i")
+        analysis = next(argv for argv in calls if "--ignore" in argv)
+        ignored = analysis[analysis.index("--ignore") + 1].split(",")
+        for pattern in ("**/package-lock.json", "**/*.lock", "**/*.min.js", "**/*.js.map", "**/go.sum"):
+            self.assertIn(pattern, ignored)

@@ -7,7 +7,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple, Union
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
@@ -55,7 +55,7 @@ class RunInfo:
     toolsRan: Tuple[str, ...]
     onlineChecks: Tuple[str, ...]
     filesRead: int
-    sizeFacts: Tuple[Tuple[str, int], ...] = ()
+    sizeFacts: Tuple[Tuple[str, Union[int, str]], ...] = ()
     evidenceSources: Tuple[Tuple[str, str], ...] = ()  # (optional evidence source, "ran" or "not run")
     itemFacts: Tuple[Tuple[str, int], ...] = ()  # (label, count) of the scored, not applicable and unscored rows
 

@@ -7,12 +7,13 @@ import os
 import tempfile
 
 from scoring.adapters.base import Measurement, MeasuringAdapter
-from scoring.detector import SKIPPED_FOLDERS
+from scoring.detector import GENERATED_NAMES, GENERATED_SUFFIXES, SKIPPED_FOLDERS
 
 TOOL_ID = "duplication"
 REPORT_FILE = "jscpd-report.json"
 EVIDENCE = "%s:%d-%d duplicates %s:%d-%d"
-IGNORE_GLOBS = ",".join("**/%s/**" % folder for folder in sorted(SKIPPED_FOLDERS))
+IGNORE_GLOBS = ",".join([*("**/%s/**" % folder for folder in sorted(SKIPPED_FOLDERS)), *("**/%s" % name for name in sorted(GENERATED_NAMES)),
+                         *("**/*%s" % suffix for suffix in GENERATED_SUFFIXES)])
 
 
 def _clone_location(clone, key):
