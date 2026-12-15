@@ -8,7 +8,7 @@ import unittest
 
 from scoring.adapters import measuring_adapters
 from scoring.adapters.base import measure_items, score_for
-from scoring.adapters.dependency_audit import DependencyAuditAdapter
+from scoring.adapters.dependency_audit import DependencyAuditAdapter, OutdatedDependencyAdapter
 from scoring.aggregate import TYPE_JUDGED_TOOL_UNAVAILABLE, build_rows
 from scoring.environment import Environment
 from scoring.judge_prompts import build_prompt, judged_items, plan_slices
@@ -27,8 +27,8 @@ EXTRA_IDS = {
     "documentation": ["documentation-01", "documentation-02"],
     "build": ["build-01", "build-02"],
 }
-LOOKUP_ITEMS = ("security-02", "dependencies-01")
-DEPENDENCY_AUDIT = "dependency-audit"
+LOOKUP_TOOLS = {"security-02": "dependency-audit", "dependencies-01": "dependency-outdated"}  # vulnerabilities; outdated packages
+LOOKUP_ITEMS = tuple(LOOKUP_TOOLS)
 MIN_ANCHOR_WORDS = 6
 ITEM_ID = re.compile(r"^(?P<topic>[a-z-]+)-\d\d$")
 
@@ -78,14 +78,15 @@ class Extras1To7ContentTests(unittest.TestCase):
         for item_id in LOOKUP_ITEMS:
             with self.subTest(item=item_id):
                 spec = by_id[item_id].measured
-                self.assertEqual(DEPENDENCY_AUDIT, spec.tool_id)
+                self.assertEqual(LOOKUP_TOOLS[item_id], spec.tool_id)
                 self.assertFalse(spec.higher_is_better)
                 self.assertEqual(4, len(spec.thresholds))
                 self.assertIn(spec.tool_id, adapter_tools)
                 self.assertTrue(adapter_tools[spec.tool_id].requires_network())
 
     def test_lookup_items_fall_back_to_judged_tool_unavailable_offline(self):
-        adapters = (DependencyAuditAdapter(lambda name: "/bin/" + name, not_installed, online=False),)
+        adapters = tuple(adapter(lambda name: "/bin/" + name, not_installed, online=False)
+                         for adapter in (DependencyAuditAdapter, OutdatedDependencyAdapter))
         outcome = measure_items(self.rubric, adapters, "/nowhere", network_allowed=False)
         self.assertEqual((), outcome.results)
         scores = tuple(JudgedScore(item_id, 3, False, "Fine", (EvidenceRef("a.py", 1),), "ok") for item_id in LOOKUP_ITEMS)

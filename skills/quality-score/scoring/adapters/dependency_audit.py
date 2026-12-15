@@ -1,8 +1,11 @@
-"""The dependency-audit adapter (C3, S36, S37): counts the project's outdated (npm) or known-vulnerable (pip-audit) dependencies. Both lookups
-go to a package registry, so the project's package list leaves the machine; the adapter therefore does nothing unless it was built with
-`online=True` (the user's `--online` opt-in). A default run spawns no process here and the item falls back to judged. An online lookup that
-fails (tool crash, unreadable output, a registry that cannot be reached) never stops the run: the item falls back to judged with a note.
-The tools only read manifests and the registry; `pip-audit` runs with `--disable-pip --no-deps`, so no project code or build script runs."""
+"""The dependency lookup adapters (C3, S36, S37). `DependencyAuditAdapter` (`dependency-audit`, security hygiene) counts the project's dependencies
+with known vulnerabilities: `npm audit` (it needs a lockfile) and `pip-audit`. `OutdatedDependencyAdapter` (`dependency-outdated`,
+dependency health) counts the outdated ones: `npm outdated`; a Python project has no such lookup and its item is judged. Each item reads
+its own count: a stale package is not a vulnerable one. Every lookup goes to a package registry, so the project's package list leaves the
+machine; the adapters therefore do nothing unless they were built with `online=True` (the user's `--online` opt-in). A default run spawns no
+process here and the items fall back to judged. An online lookup that fails (tool crash, unreadable output, a registry that cannot be
+reached) never stops the run: the item falls back to judged with a note. The tools only read manifests and the registry; `pip-audit` runs
+with `--disable-pip --no-deps`, so no project code or build script runs."""
 import json
 import os
 from dataclasses import dataclass, replace
@@ -10,7 +13,8 @@ from typing import Callable, Dict, Tuple
 
 from scoring.adapters.base import OK, Measurement, MeasuringAdapter, VERSION_PATTERN
 
-TOOL_ID = "dependency-audit"
+AUDIT_TOOL_ID = "dependency-audit"
+OUTDATED_TOOL_ID = "dependency-outdated"
 SEPARATOR = ", "
 ACCEPTED_CODES = (0, 1)  # both tools exit 1 when they found something to report
 NOTE_FAILED = "online dependency lookup failed (%s: %s); the dependency item is judged from the code instead"
@@ -46,6 +50,15 @@ def _outdated_npm(result) -> int:
     return sum(1 for entry in entries if entry.get("latest") and entry["latest"] != (entry.get("current") or entry.get("wanted")))
 
 
+def _vulnerable_npm_audit(result) -> int:
+    """`npm audit --json` totals the packages with a known vulnerability; without a lockfile it answers with an error document instead."""
+    vulnerabilities = _document(result).get("metadata", {}).get("vulnerabilities")
+    total = vulnerabilities.get("total") if isinstance(vulnerabilities, dict) else None
+    if not isinstance(total, int) or isinstance(total, bool):
+        raise LookupFailure(NO_OUTPUT)
+    return total
+
+
 def _vulnerable_pip_audit(result) -> int:
     dependencies = _document(result).get("dependencies")
     if not isinstance(dependencies, list):
@@ -61,16 +74,18 @@ class Ecosystem:
     count: Callable
 
 
-ECOSYSTEMS = (
-    Ecosystem("package.json", "npm", ("outdated", "--json"), _outdated_npm),
+AUDIT_ECOSYSTEMS = (
+    Ecosystem("package.json", "npm", ("audit", "--json"), _vulnerable_npm_audit),
     Ecosystem("requirements.txt", "pip-audit",
               ("--disable-pip", "--no-deps", "--requirement", "requirements.txt", "--format", "json", "--progress-spinner", "off"),
               _vulnerable_pip_audit),
 )
+OUTDATED_ECOSYSTEMS = (Ecosystem("package.json", "npm", ("outdated", "--json"), _outdated_npm),)
 
 
-class DependencyAuditAdapter(MeasuringAdapter):
-    tool_id = TOOL_ID
+class DependencyLookupAdapter(MeasuringAdapter):
+    """Subclass per count: set `tool_id` and `ecosystems`."""
+    ecosystems: Tuple[Ecosystem, ...] = ()
 
     def __init__(self, which: Callable, run: Callable, online: bool = False):
         super().__init__(which, run)
@@ -79,13 +94,13 @@ class DependencyAuditAdapter(MeasuringAdapter):
         self._audits: Dict[str, Measurement] = {}
 
     def available(self) -> bool:
-        return any(self._which(ecosystem.executable) is not None for ecosystem in ECOSYSTEMS)
+        return any(self._which(ecosystem.executable) is not None for ecosystem in self.ecosystems)
 
     def requires_network(self) -> bool:
         return self.online
 
     def measure(self, project_path: str, item_id: str) -> Measurement:
-        """Every rubric item this tool measures (security and dependency health) reads the same count, so one project is looked up once."""
+        """Every rubric item this tool measures reads the same count, so one project is looked up once."""
         if project_path not in self._audits:
             self._audits[project_path] = self._audit(project_path, item_id)
         return replace(self._audits[project_path], itemId=item_id)
@@ -93,7 +108,7 @@ class DependencyAuditAdapter(MeasuringAdapter):
     def _audit(self, project_path: str, item_id: str) -> Measurement:
         if not self.online:
             return self.unavailable(item_id)
-        found = [ecosystem for ecosystem in ECOSYSTEMS if os.path.isfile(os.path.join(project_path, ecosystem.manifest))]
+        found = [ecosystem for ecosystem in self.ecosystems if os.path.isfile(os.path.join(project_path, ecosystem.manifest))]
         if not found:
             return self.unavailable(item_id)
         missing = [ecosystem.executable for ecosystem in found if self._which(ecosystem.executable) is None]
@@ -114,3 +129,13 @@ class DependencyAuditAdapter(MeasuringAdapter):
             found = VERSION_PATTERN.search(result.stdout) if result.code == 0 else None
             self._versions[executable] = "%s %s" % (executable, found.group(0)) if found else executable
         return self._versions[executable]
+
+
+class DependencyAuditAdapter(DependencyLookupAdapter):
+    tool_id = AUDIT_TOOL_ID
+    ecosystems = AUDIT_ECOSYSTEMS
+
+
+class OutdatedDependencyAdapter(DependencyLookupAdapter):
+    tool_id = OUTDATED_TOOL_ID
+    ecosystems = OUTDATED_ECOSYSTEMS

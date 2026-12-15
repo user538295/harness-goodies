@@ -749,7 +749,7 @@
         "five": "Every dependency is current and actively maintained."
       },
       "measured": {
-        "toolId": "dependency-audit",
+        "toolId": "dependency-outdated",
         "thresholds": [
           0,
           1,

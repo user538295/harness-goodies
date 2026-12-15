@@ -150,7 +150,7 @@ class ThinRubricTests(unittest.TestCase):
         self.assertEqual(set(APPLICABILITIES), {item.applies_to for item in self.rubric.items})
         self.assertEqual(set(ITEM_TYPES), {item.type for item in self.rubric.items})
         measured_tools = {item.measured.tool_id for item in self.rubric.items if item.measured}
-        self.assertTrue({"coverage", "complexity", "git-history", "dependency-audit"} <= measured_tools)
+        self.assertTrue({"coverage", "complexity", "git-history", "dependency-audit", "dependency-outdated"} <= measured_tools)
 
     def test_shipped_rubric_loads_and_keeps_item_ids(self):
         self.assertEqual(RUBRIC_VERSION, self.rubric.version)

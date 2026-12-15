@@ -18,14 +18,15 @@ from tests.support import RUBRIC_PATH, make_files
 from tests.test_cli import ENTRY, tree_hash
 from tests.test_e2e_profiles import write_canned_results
 
-TOOL_ID = "dependency-audit"
+TOOL_IDS = ("dependency-audit", "dependency-outdated")  # known vulnerabilities (security-02) and outdated packages (dependencies-01)
 STUB_VERSION = "11.0.0"
 OUTDATED = {"left-pad": {"wanted": "1.0.0", "latest": "1.3.0"}, "lodash": {"current": "4.0.0", "wanted": "4.0.0", "latest": "4.17.21"}}
-OUTDATED_SCORE = 3  # two outdated packages fall in the band of 2-3 for the item's thresholds
+AUDIT = {"vulnerabilities": {"a": {}, "b": {}}, "metadata": {"vulnerabilities": {"total": 2}}}
+LOOKUP_SCORE = 3  # two outdated or two vulnerable packages fall in the band of 2-3 of both items' thresholds
 STUB = """#!/bin/sh
 echo "$@" >> "$STUB_LOG"
 if [ "$1" = "--version" ]; then echo %s; exit 0; fi
-echo '%s'
+if [ "$1" = "audit" ]; then echo '%s'; else echo '%s'; fi
 exit 1
 """
 ONLINE_OPTION = "--online"
@@ -34,8 +35,8 @@ NOTE_PREFIX = "quality-score: note: "
 
 
 def lookup_items():
-    """The rubric items measured by the dependency audit, read from the shipped rubric."""
-    return [item.id for item in load_rubric(RUBRIC_PATH).items if item.type == MEASURED and item.measured.tool_id == TOOL_ID]
+    """The rubric items measured by the dependency lookups, read from the shipped rubric."""
+    return [item.id for item in load_rubric(RUBRIC_PATH).items if item.type == MEASURED and item.measured.tool_id in TOOL_IDS]
 
 
 class LookupCase(unittest.TestCase):
@@ -49,16 +50,16 @@ class LookupCase(unittest.TestCase):
         stubs = os.path.join(root, "stubs")
         os.makedirs(self.answers)
         make_files(self.project, {"README.md": "# demo\n", "package.json": "{}", "src/index.js": "module.exports = 1;\n"})
-        self.write_stub(stubs, json.dumps(OUTDATED))
+        self.write_stub(stubs, json.dumps(OUTDATED), json.dumps(AUDIT))
         open(self.log, "w").close()
         self.env = dict(os.environ, PATH=stubs + os.pathsep + os.environ["PATH"], STUB_LOG=self.log)
         self.before = tree_hash(self.project)
 
-    def write_stub(self, folder, answer):
+    def write_stub(self, folder, outdated_answer, audit_answer):
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, "npm")
         with open(path, "w", encoding="utf-8") as handle:
-            handle.write(STUB % (STUB_VERSION, answer))
+            handle.write(STUB % (STUB_VERSION, audit_answer, outdated_answer))
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
 
     def entry(self, arguments):
@@ -94,7 +95,8 @@ class OfflineDefaultTest(LookupCase):
         rows, info, err = self.pipeline()
         self.assertEqual("", err)
         self.assertFalse(info["Online checks"])
-        self.assertNotIn(TOOL_ID, info["Tools ran"] or "")
+        for tool_id in TOOL_IDS:
+            self.assertNotIn(tool_id, info["Tools ran"] or "")
         self.assertEqual([], self.npm_calls())  # the package tool was never started, so the package list went nowhere
         for item in items:
             self.assertEqual(JUDGED_TOOL_UNAVAILABLE_LABEL, rows[item][SCORES_TYPE], item)
@@ -105,15 +107,18 @@ class OptInLookupTest(LookupCase):
         items = lookup_items()
         rows, info, err = self.pipeline(ONLINE_OPTION)
         self.assertEqual("", err)
-        label = "%s npm %s" % (TOOL_ID, STUB_VERSION)
-        self.assertEqual(label, info["Online checks"])
-        self.assertIn(label, info["Tools ran"])
+        for tool_id in TOOL_IDS:
+            label = "%s npm %s" % (tool_id, STUB_VERSION)
+            self.assertIn(label, info["Online checks"])
+            self.assertIn(label, info["Tools ran"])
         for item in items:
-            self.assertEqual((TYPE_MEASURED, OUTDATED_SCORE), (rows[item][SCORES_TYPE], rows[item][SCORES_SCORE]), item)
+            self.assertEqual((TYPE_MEASURED, LOOKUP_SCORE), (rows[item][SCORES_TYPE], rows[item][SCORES_SCORE]), item)
         self.assertIn("outdated --json", self.npm_calls())
+        self.assertIn("audit --json", self.npm_calls())
 
     def test_opt_in_lookup_failure_falls_back_to_judged_with_note(self):
-        self.write_stub(os.path.join(os.path.dirname(self.log), "stubs"), json.dumps({"error": {"summary": "registry unreachable"}}))
+        failure = json.dumps({"error": {"summary": "registry unreachable"}})
+        self.write_stub(os.path.join(os.path.dirname(self.log), "stubs"), failure, failure)
         rows, info, err = self.pipeline(ONLINE_OPTION)
         self.assertFalse(info["Online checks"])
         for item in lookup_items():

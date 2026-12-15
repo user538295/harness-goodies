@@ -1,5 +1,6 @@
-"""The dependency-audit adapter (C3, S36, S37): offline by default, online lookups only behind `--online`, online checks listed in
-Run Info, a failed lookup falls back to judged with a note."""
+"""The dependency lookup adapters (C3, S36, S37): offline by default, online lookups only behind `--online`, online checks listed in
+Run Info, a failed lookup falls back to judged with a note. `dependency-audit` counts dependencies with known vulnerabilities (security
+hygiene), `dependency-outdated` counts outdated ones (dependency health); neither stands in for the other."""
 import json
 import os
 import socket
@@ -12,7 +13,7 @@ from openpyxl import load_workbook
 
 from scoring import rubric as rubric_module
 from scoring.adapters.base import measure_items
-from scoring.adapters.dependency_audit import DependencyAuditAdapter
+from scoring.adapters.dependency_audit import DependencyAuditAdapter, OutdatedDependencyAdapter
 from scoring.aggregate import TYPE_MEASURED
 from scoring.arguments import ArgumentError, parse
 from scoring.environment import ProcessResult, run_process
@@ -20,8 +21,9 @@ from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests import test_cli
 from tests.support import RUBRIC_PATH, make_files
 
-ITEM = "dependencies-01"
+OUTDATED_ITEM = "dependencies-01"
 SECURITY_ITEM = "security-02"
+ITEM = OUTDATED_ITEM
 NPM = "npm"
 PIP_AUDIT = "pip-audit"
 NPM_VERSION = "11.0.0"
@@ -30,6 +32,8 @@ OUTDATED = {"left-pad": {"wanted": "1.0.0", "latest": "1.3.0", "dependent": "dem
             "lodash": {"current": "4.0.0", "wanted": "4.0.0", "latest": "4.17.21", "dependent": "demo"}}
 VULNERABLE = {"dependencies": [{"name": "flask", "version": "0.5", "vulns": [{"id": "PYSEC-1"}, {"id": "PYSEC-2"}]},
                                {"name": "click", "version": "8.0", "vulns": []}]}
+NPM_AUDIT = {"auditReportVersion": 2, "vulnerabilities": {"lodash": {"severity": "high"}},
+             "metadata": {"vulnerabilities": {"info": 0, "low": 0, "moderate": 0, "high": 1, "critical": 0, "total": 1}}}
 NPM_FAILURE = {"error": {"code": "ECONNREFUSED", "summary": "FetchError: request failed"}}
 
 
@@ -38,10 +42,11 @@ def finder(*present):
 
 
 class Tools:
-    """A stub `run`: answers version probes and lookups with canned results and records every call."""
+    """A stub `run`: answers version probes and lookups with canned results and records every call. `npm` answers by its command
+    (`outdated` or `audit`)."""
 
-    def __init__(self, npm=None, pip_audit=None):
-        self.answers = {NPM: npm, PIP_AUDIT: pip_audit}
+    def __init__(self, npm=None, pip_audit=None, npm_audit=None):
+        self.answers = {(NPM, "outdated"): npm, (NPM, "audit"): npm_audit, (PIP_AUDIT, None): pip_audit}
         self.calls = []
 
     def __call__(self, argv, cwd):
@@ -49,7 +54,7 @@ class Tools:
         name = os.path.basename(argv[0])
         if "--version" in argv:
             return ProcessResult(0, {NPM: NPM_VERSION, PIP_AUDIT: "pip-audit " + PIP_AUDIT_VERSION}[name] + "\n", "")
-        answer = self.answers[name]
+        answer = self.answers[(name, argv[1] if name == NPM else None)]
         return answer if isinstance(answer, ProcessResult) else ProcessResult(1, json.dumps(answer), "")
 
     def lookups(self):
@@ -57,24 +62,34 @@ class Tools:
 
 
 class AuditCase(unittest.TestCase):
+    """Measures one item through the adapter that owns it (`dependencies-01`: outdated, `security-02`: vulnerabilities)."""
+    adapter_class = OutdatedDependencyAdapter
+    item = OUTDATED_ITEM
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.project = folder.name
         self.full_rubric = rubric_module.load(RUBRIC_PATH)
-        self.rubric = replace(self.full_rubric, items=tuple(item for item in self.full_rubric.items if item.id == ITEM))
+        self.rubric = replace(self.full_rubric, items=tuple(item for item in self.full_rubric.items if item.id == self.item))
 
     def adapter(self, tools, present=(NPM,), online=True):
-        return DependencyAuditAdapter(finder(*present), tools, online=online)
+        return self.adapter_class(finder(*present), tools, online=online)
 
     def measure(self, tools, present=(NPM,), online=True, files=None):
         make_files(self.project, {"package.json": "{}"} if files is None else files)
         return measure_items(self.rubric, (self.adapter(tools, present, online),), self.project, network_allowed=online)
 
 
+class AuditCaseForSecurity(AuditCase):
+    adapter_class = DependencyAuditAdapter
+    item = SECURITY_ITEM
+
+
 class OfflineDefaultTest(AuditCase):
     def test_default_run_requires_no_network(self):
         tools = Tools(npm=OUTDATED)
+        self.assertFalse(OutdatedDependencyAdapter(finder(NPM), tools).requires_network())
         self.assertFalse(DependencyAuditAdapter(finder(NPM), tools).requires_network())
         self.assertTrue(self.adapter(tools).requires_network())
         outcome = self.measure(tools, online=False)
@@ -88,24 +103,17 @@ class OfflineDefaultTest(AuditCase):
         self.assertIsNone(measurement.note)
 
 
-class OnlineLookupTest(AuditCase):
+class OutdatedLookupTest(AuditCase):
     def test_opt_in_records_online_check_in_run_info(self):
         tools = Tools(npm=OUTDATED)
         outcome = self.measure(tools)
-        self.assertEqual(outcome.onlineChecks, ("dependency-audit npm " + NPM_VERSION,))
+        self.assertEqual(outcome.onlineChecks, ("dependency-outdated npm " + NPM_VERSION,))
         self.assertEqual(outcome.toolsRan, outcome.onlineChecks)
         [result] = outcome.results
         self.assertEqual((result.itemId, result.score), (ITEM, 3))  # two outdated: threshold bands 0,1,3,10 lower-is-better
         self.assertIn("2", result.rationale)
         self.assertEqual(result.evidence, "package.json")
-
-    def test_every_audit_item_shares_one_lookup(self):
-        tools = Tools(npm=OUTDATED)
-        make_files(self.project, {"package.json": "{}"})
-        outcome = measure_items(self.full_rubric, (self.adapter(tools),), self.project, network_allowed=True)
-        self.assertEqual({ITEM, SECURITY_ITEM}, {result.itemId for result in outcome.results})
-        self.assertEqual(1, len(tools.lookups()))
-        self.assertEqual(("dependency-audit npm " + NPM_VERSION,), outcome.onlineChecks)
+        self.assertEqual([["/bin/npm", "outdated", "--json"]], tools.lookups())
 
     def test_npm_counts_only_entries_whose_latest_differs(self):
         tools = Tools(npm={"a": {"current": "1.0.0", "wanted": "1.0.0", "latest": "1.0.0"}, "b": {"wanted": "2.0.0", "latest": "2.0.0"},
@@ -114,6 +122,36 @@ class OnlineLookupTest(AuditCase):
 
     def test_nothing_outdated_is_the_best_score(self):
         outcome = self.measure(Tools(npm=ProcessResult(0, "{}", "")))
+        self.assertEqual([r.score for r in outcome.results], [5])
+
+    def test_a_python_project_has_no_outdated_count_and_is_judged_without_note(self):
+        tools = Tools(pip_audit=VULNERABLE)
+        outcome = self.measure(tools, present=(PIP_AUDIT,), files={"requirements.txt": "flask==0.5\n"})
+        self.assertEqual((outcome.results, outcome.onlineChecks, outcome.notes), ((), (), ()))
+        self.assertEqual([], tools.lookups())  # pip-audit lists known vulnerabilities, not outdated versions
+
+    def test_no_manifest_means_judged_without_note(self):
+        outcome = self.measure(Tools(npm=OUTDATED), files={"app.py": "x = 1\n"})
+        self.assertEqual((outcome.results, outcome.notes), ((), ()))
+
+    def test_lookup_runs_inside_the_project_and_only_the_tool(self):
+        tools = Tools(npm=OUTDATED)
+        self.measure(tools)
+        self.assertTrue(tools.calls)
+        self.assertTrue(all(argv[0] == "/bin/" + NPM for argv in tools.calls))
+
+
+class VulnerabilityLookupTest(AuditCaseForSecurity):
+    def test_npm_audit_counts_the_packages_it_flags(self):
+        tools = Tools(npm_audit=NPM_AUDIT)
+        outcome = self.measure(tools)
+        self.assertEqual(outcome.onlineChecks, ("dependency-audit npm " + NPM_VERSION,))
+        [result] = outcome.results
+        self.assertEqual((result.itemId, result.score), (SECURITY_ITEM, 4))  # one flagged: thresholds 0,1,2,5 lower-is-better
+        self.assertEqual([["/bin/npm", "audit", "--json"]], tools.lookups())  # not `outdated`: stale packages are not vulnerable ones
+
+    def test_outdated_packages_do_not_count_as_vulnerable(self):
+        outcome = self.measure(Tools(npm=OUTDATED, npm_audit={"metadata": {"vulnerabilities": {"total": 0}}}))
         self.assertEqual([r.score for r in outcome.results], [5])
 
     def test_pip_audit_counts_vulnerable_packages_in_pinned_requirements(self):
@@ -125,22 +163,24 @@ class OnlineLookupTest(AuditCase):
         self.assertIn("--disable-pip", tools.lookups()[0])  # reads the pinned file, builds nothing, runs no project code
 
     def test_two_ecosystems_are_summed(self):
-        tools = Tools(npm=OUTDATED, pip_audit=VULNERABLE)
+        tools = Tools(npm_audit=NPM_AUDIT, pip_audit=VULNERABLE)
         outcome = self.measure(tools, present=(NPM, PIP_AUDIT), files={"package.json": "{}", "requirements.txt": "flask==0.5\n"})
         [result] = outcome.results
-        self.assertTrue(result.rationale.endswith(": 3"), result.rationale)  # 2 outdated + 1 vulnerable
+        self.assertTrue(result.rationale.endswith(": 2"), result.rationale)  # 1 npm package + 1 python package
         self.assertEqual(outcome.results[0].evidence, "package.json, requirements.txt")
         self.assertEqual(len(outcome.onlineChecks), 1)
 
-    def test_no_manifest_means_judged_without_note(self):
-        outcome = self.measure(Tools(npm=OUTDATED), files={"app.py": "x = 1\n"})
-        self.assertEqual((outcome.results, outcome.notes), ((), ()))
+    def test_npm_audit_without_a_lockfile_is_a_failed_lookup_with_its_reason(self):
+        failure = {"error": {"code": "ENOLOCK", "summary": "This command requires an existing lockfile."}}
+        outcome = self.measure(Tools(npm_audit=failure))
+        self.assertEqual((outcome.results, outcome.onlineChecks), ((), ()))
+        [note] = outcome.notes
+        self.assertIn("requires an existing lockfile", note)
 
-    def test_lookup_runs_inside_the_project_and_only_the_tool(self):
-        tools = Tools(npm=OUTDATED)
-        self.measure(tools)
-        self.assertTrue(tools.calls)
-        self.assertTrue(all(argv[0] == "/bin/" + NPM for argv in tools.calls))
+    def test_audit_without_a_total_is_a_failed_lookup(self):
+        outcome = self.measure(Tools(npm_audit={"vulnerabilities": {}}))
+        self.assertEqual(outcome.results, ())
+        self.assertEqual(1, len(outcome.notes))
 
 
 class FailedLookupTest(AuditCase):
@@ -157,25 +197,33 @@ class FailedLookupTest(AuditCase):
         self.assert_judged_with_note(self.measure(Tools(npm=ProcessResult(2, "", "boom\n"))), "boom")
         self.assert_judged_with_note(self.measure(Tools(npm=ProcessResult(0, "not json", ""))), NPM)
 
-    def test_failed_lookup_is_noted_once_for_all_audit_items(self):
+    def test_failed_lookup_is_looked_up_once_per_project(self):
         make_files(self.project, {"package.json": "{}"})
         tools = Tools(npm=NPM_FAILURE)
-        outcome = measure_items(self.full_rubric, (self.adapter(tools),), self.project, network_allowed=True)
-        self.assertEqual((), outcome.results)
-        self.assertEqual(1, len(outcome.notes))
+        adapter = self.adapter(tools)
+        for _ in range(2):
+            self.assertEqual("unavailable", adapter.measure(self.project, ITEM).status)
         self.assertEqual(1, len(tools.lookups()))
 
-    def test_one_failed_ecosystem_makes_the_whole_item_judged(self):
-        tools = Tools(npm=OUTDATED, pip_audit=ProcessResult(1, "", "no route to host\n"))
-        outcome = self.measure(tools, present=(NPM, PIP_AUDIT), files={"package.json": "{}", "requirements.txt": "flask==0.5\n"})
-        self.assert_judged_with_note(outcome, "no route to host")
-
-    def test_missing_lookup_tool_for_a_manifest_is_noted_once_opted_in(self):
+    def test_missing_lookup_tool_for_a_manifest_is_the_ordinary_fallback(self):
         outcome = self.measure(Tools(), present=())
-        self.assertEqual((outcome.results, outcome.onlineChecks), ((), ()))
-        self.assertEqual(outcome.notes, ())  # an absent tool is the ordinary fallback, not a failed lookup
-        outcome = self.measure(Tools(npm=OUTDATED), present=(NPM,), files={"package.json": "{}", "requirements.txt": "flask==0.5\n"})
-        self.assert_judged_with_note(outcome, PIP_AUDIT)
+        self.assertEqual((outcome.results, outcome.onlineChecks, outcome.notes), ((), (), ()))
+
+
+class FailedVulnerabilityLookupTest(AuditCaseForSecurity):
+    def test_one_failed_ecosystem_makes_the_whole_item_judged(self):
+        tools = Tools(npm_audit=NPM_AUDIT, pip_audit=ProcessResult(1, "", "no route to host\n"))
+        outcome = self.measure(tools, present=(NPM, PIP_AUDIT), files={"package.json": "{}", "requirements.txt": "flask==0.5\n"})
+        self.assertEqual((outcome.results, outcome.onlineChecks, outcome.toolsRan), ((), (), ()))
+        [note] = outcome.notes
+        self.assertIn("no route to host", note)
+
+    def test_a_manifest_whose_tool_is_not_installed_is_noted_once_opted_in(self):
+        tools = Tools(npm_audit=NPM_AUDIT)
+        outcome = self.measure(tools, present=(NPM,), files={"package.json": "{}", "requirements.txt": "flask==0.5\n"})
+        self.assertEqual(outcome.results, ())
+        [note] = outcome.notes
+        self.assertIn(PIP_AUDIT, note)
 
 
 class OptInSwitchTest(unittest.TestCase):
@@ -192,7 +240,7 @@ class PipelineTest(test_cli.CliCase):
     def setUp(self):
         super().setUp()
         make_files(self.project, {"package.json": "{}"})
-        self.tools = Tools(npm=OUTDATED)
+        self.tools = Tools(npm=OUTDATED, npm_audit=NPM_AUDIT)
 
     def run_tools(self, argv, cwd):
         """Git probes run for real; every other tool goes to the stub."""
@@ -223,12 +271,14 @@ class PipelineTest(test_cli.CliCase):
     def test_opt_in_run_scores_item_measured_and_lists_online_check(self):
         row, info, err = self.build("--online")
         self.assertEqual(TYPE_MEASURED, row[2])
-        self.assertIn("dependency-audit npm", info["Online checks"])
-        self.assertIn("dependency-audit npm", info["Tools ran"])
+        for label in ("dependency-outdated npm", "dependency-audit npm"):
+            self.assertIn(label, info["Online checks"])
+            self.assertIn(label, info["Tools ran"])
         self.assertEqual("", err)
 
     def test_online_lookup_fails_falls_back_with_note(self):
-        self.tools.answers[NPM] = NPM_FAILURE
+        self.tools.answers[(NPM, "outdated")] = NPM_FAILURE
+        self.tools.answers[(NPM, "audit")] = NPM_FAILURE
         row, info, err = self.build("--online")
         self.assertEqual(JUDGED_TOOL_UNAVAILABLE_LABEL, row[2])
         self.assertFalse(info["Online checks"])
