@@ -1,9 +1,11 @@
 """The coverage adapter (contract C3, S7): reads the line coverage of a report that already exists in the project. It never runs the project's
 tests or any tool, so it needs no installed tool and no network; a project without a readable report has no measurement, and the item falls
-back to judged."""
+back to judged. The evidence names the report and the day it was written, so a stale report shows as stale in the workbook: there is no age
+limit, because a checkout resets file times and any limit would misjudge a fresh clone."""
 import json
 import os
 import re
+from datetime import datetime
 from typing import Callable, Optional
 
 from scoring.adapters.base import Measurement, MeasuringAdapter, OK, UNAVAILABLE
@@ -14,6 +16,7 @@ MAX_PERCENT = 100
 COBERTURA_LINE_RATE = re.compile(r"<coverage\b[^>]*?\bline-rate=\"([^\"]+)\"")
 LCOV_FOUND = "LF:"
 LCOV_HIT = "LH:"
+EVIDENCE = "%s (written %s)"
 
 
 def _number(value) -> Optional[float]:
@@ -84,7 +87,7 @@ class CoverageReportAdapter(MeasuringAdapter):
         for relative, parse in REPORTS:
             value = _read(os.path.join(project_path, *relative.split("/")), parse)
             if value is not None:
-                return Measurement(item_id, OK, value, TOOL_NAME, None, relative)
+                return Measurement(item_id, OK, value, TOOL_NAME, None, _evidence(project_path, relative))
         return Measurement(item_id, UNAVAILABLE, None, TOOL_NAME)
 
 
@@ -94,3 +97,8 @@ def _read(path: str, parse: Callable[[str], Optional[float]]) -> Optional[float]
             return parse(handle.read())
     except OSError:  # no such report, or a folder of that name
         return None
+
+
+def _evidence(project_path, relative):
+    modified = os.path.getmtime(os.path.join(project_path, *relative.split("/")))
+    return EVIDENCE % (relative, datetime.fromtimestamp(modified).date().isoformat())

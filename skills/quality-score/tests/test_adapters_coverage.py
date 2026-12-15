@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import datetime
 
 from scoring.adapters.base import OK, UNAVAILABLE, measure_items
 from scoring.adapters.coverage_report import CoverageReportAdapter
@@ -15,6 +16,7 @@ from tests.support import RUBRIC_PATH, make_files
 COBERTURA = '<?xml version="1.0" ?>\n<coverage version="7.4" line-rate="0.875" branch-rate="0.5" timestamp="1"><packages/></coverage>\n'
 LCOV = "TN:\nSF:a.py\nDA:1,1\nLF:10\nLH:8\nend_of_record\nSF:b.py\nLF:30\nLH:15\nend_of_record\n"
 COVERAGE_PY_JSON = json.dumps({"meta": {}, "files": {}, "totals": {"percent_covered": 61.5, "num_statements": 10}})
+WRITTEN = datetime(2026, 11, 2, 12, 0)  # local noon, so the date reads the same in every time zone
 ISTANBUL_JSON = json.dumps({"total": {"lines": {"total": 10, "covered": 9, "pct": 90}, "statements": {"pct": 10}}})
 
 
@@ -38,18 +40,20 @@ class CoverageReportTestCase(unittest.TestCase):
 
     def measure(self, files):
         make_files(self.project, files)
+        for name in files:
+            os.utime(os.path.join(self.project, *name.split("/")), (WRITTEN.timestamp(), WRITTEN.timestamp()))
         return self.adapter.measure(self.project, "coverage-01")
 
 
 class ReportValueTest(CoverageReportTestCase):
     def test_coverage_report_value_from_existing_file(self):
         measurement = self.measure({"coverage.xml": COBERTURA})
-        self.assertEqual((measurement.status, measurement.value, measurement.evidence), (OK, 87.5, "coverage.xml"))
+        self.assertEqual((measurement.status, measurement.value, measurement.evidence), (OK, 87.5, "coverage.xml (written 2026-11-02)"))
         self.assertEqual(measurement.itemId, "coverage-01")
 
     def test_lcov_value_is_covered_lines_over_found_lines(self):
         measurement = self.measure({"coverage/lcov.info": LCOV})
-        self.assertEqual((measurement.value, measurement.evidence), (57.5, "coverage/lcov.info"))
+        self.assertEqual((measurement.value, measurement.evidence), (57.5, "coverage/lcov.info (written 2026-11-02)"))
 
     def test_coverage_py_json_value(self):
         self.assertEqual(self.measure({"coverage.json": COVERAGE_PY_JSON}).value, 61.5)
@@ -59,7 +63,7 @@ class ReportValueTest(CoverageReportTestCase):
 
     def test_first_readable_report_wins_when_an_earlier_one_is_broken(self):
         measurement = self.measure({"coverage.xml": "not xml at all", "lcov.info": LCOV})
-        self.assertEqual((measurement.status, measurement.value, measurement.evidence), (OK, 57.5, "lcov.info"))
+        self.assertEqual((measurement.status, measurement.value, measurement.evidence), (OK, 57.5, "lcov.info (written 2026-11-02)"))
 
     def test_adapter_is_always_available_and_needs_no_network_or_version(self):
         self.assertTrue(self.adapter.available())
@@ -94,6 +98,8 @@ class CoverageRowsTest(CoverageReportTestCase):
 
     def rows(self, files, run=None):
         make_files(self.project, files)
+        for name in files:
+            os.utime(os.path.join(self.project, *name.split("/")), (WRITTEN.timestamp(), WRITTEN.timestamp()))
         adapter = CoverageReportAdapter(lambda name: None, run or self.run)
         outcome = measure_items(self.rubric, (adapter,), self.project)
         rows = build_rows(self.rubric, MergeResult((), ()), outcome.results, ())
@@ -102,7 +108,7 @@ class CoverageRowsTest(CoverageReportTestCase):
     def test_coverage_item_runs_no_tests(self):
         outcome, row = self.rows({"coverage.xml": COBERTURA, "tests/test_app.py": "raise SystemExit(1)\n", "package.json": '{"scripts": {"test": "exit 1"}}'})
         self.assertEqual(self.run.calls, [])
-        self.assertEqual((row.type, row.score, row.evidence), (TYPE_MEASURED, 5, "coverage.xml"))
+        self.assertEqual((row.type, row.score, row.evidence), (TYPE_MEASURED, 5, "coverage.xml (written 2026-11-02)"))
         self.assertEqual(outcome.toolsRan, ("coverage report",))
         self.assertIn("87.5", row.rationale)
 

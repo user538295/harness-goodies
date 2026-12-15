@@ -82,7 +82,7 @@ A failed or absent source only adds a note and never stops the run. A source tha
 
 ### Measured items and the fallback label
 
-`build` also runs the measure step, with no extra command and nothing for you to do. Measured items (test coverage, complexity, duplication and the like) are scored from a tool's number through the rubric thresholds: the tool is looked up on `PATH`, and each tool that ran is listed in the Run Info sheet. Coverage is read from a report file that already exists in the project; tests are never run to produce one. The measure step never runs project code: the only processes it starts are the measuring tools themselves.
+`build` also runs the measure step, with no extra command and nothing for you to do. Measured items (test coverage, complexity, duplication and the like) are scored from a tool's number through the rubric thresholds: the tool is looked up on `PATH`, and each tool that ran is listed in the Run Info sheet. Coverage is read from a report file that already exists in the project, and its Evidence cell gives the file name and the day the file was written, so a stale report is visible; tests are never run to produce one. The measure step never runs project code: the only processes it starts are the measuring tools themselves.
 
 When a measured item's tool is missing, or gives no number (for example no coverage report exists), the item is not left out: the judging agents already scored it in Step 2 with `file:line` evidence, `build` keeps that judged score, and the workbook types the row "judged (tool unavailable)". A measured row with a tool number is typed "measured".
 

@@ -167,6 +167,9 @@ class SkillDocTest(unittest.TestCase):
         self.assertRegex(text, r"reaches the model provider of the judging agents and, unless the user passed `--no-ocr`, the provider `ocr`")
         self.assertRegex(text, r"wherever they sit in the tree[^.]*\. `plan` lists the ones it found as `skippedFolders`")
 
+    def test_skill_doc_says_the_coverage_evidence_shows_the_report_date(self):
+        self.assertRegex(skill_text(), r"Evidence cell gives the file name and the day the file was written")
+
     def test_skill_doc_says_generated_files_are_in_no_slice(self):
         text = skill_text()
         self.assertRegex(text, r"`generatedFiles` \(lockfiles, minified bundles and source maps[^)]*in no slice")

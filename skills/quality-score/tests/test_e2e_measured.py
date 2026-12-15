@@ -5,6 +5,7 @@ judged and labelled "tool unavailable"), and a plain folder that is not a git re
 behave on a real project is covered by the manual test of the plan."""
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -100,8 +101,9 @@ class MeasuredFixtureTest(MeasuredCase):
         self.assertEqual("", err)
         rows = self.rows(workbook)
         coverage = rows[COVERAGE_ITEM]  # S7: the value comes from the existing report
-        self.assertEqual((TYPE_MEASURED, STATUS_SCORED, COVERAGE_SCORE, COVERAGE_REPORT),
-                         (coverage[SCORES_TYPE], coverage[SCORES_STATUS], coverage[SCORES_SCORE], coverage[SCORES_EVIDENCE]))
+        self.assertEqual((TYPE_MEASURED, STATUS_SCORED, COVERAGE_SCORE),
+                         (coverage[SCORES_TYPE], coverage[SCORES_STATUS], coverage[SCORES_SCORE]))
+        self.assertRegex(coverage[SCORES_EVIDENCE], r"^%s \(written \d{4}-\d{2}-\d{2}\)$" % re.escape(COVERAGE_REPORT))
         self.assertIn("90", coverage[SCORES_RATIONALE])
         complexity = rows[COMPLEXITY_ITEM]  # S5: the tool number goes through the rubric thresholds
         self.assertEqual((TYPE_MEASURED, STATUS_SCORED, COMPLEXITY_SCORE), (complexity[SCORES_TYPE], complexity[SCORES_STATUS], complexity[SCORES_SCORE]))
