@@ -11,10 +11,11 @@ Audits a project and writes one workbook with a 1-5 score per rubric item, the a
 
 ## Usage
 
-`/quality-score [PATH]`
+`/quality-score [PATH] [--online]`
 
 - `PATH` is the project folder to audit. Without it, the current folder is audited.
 - The workbook `quality-score-<project>-<date>.xlsx` is written to the **current folder**, also when that folder is inside the audited project.
+- `--online` is the opt-in for online dependency lookups, see "Online dependency lookups (opt-in)" in Step 4. Without it the run makes no network call.
 
 ## Step 0 — Locate the scripts
 
@@ -64,6 +65,14 @@ It writes the workbook to the current folder and prints its path and `overall sc
 `build` also runs the measure step, with no extra command and nothing for you to do. Measured items (test coverage, complexity, duplication and the like) are scored from a tool's number through the rubric thresholds: the tool is looked up on `PATH`, and each tool that ran is listed in the Run Info sheet. Coverage is read from a report file that already exists in the project; tests are never run to produce one. The measure step never runs project code: the only processes it starts are the measuring tools themselves.
 
 When a measured item's tool is missing, or gives no number (for example no coverage report exists), the item is not left out: the judging agents already scored it in Step 2 with `file:line` evidence, `build` keeps that judged score, and the workbook types the row "judged (tool unavailable)". A measured row with a tool number is typed "measured".
+
+### Online dependency lookups (opt-in)
+
+By default the run is offline: no network call is made, so the project's package list never leaves the machine. The dependency items (security hygiene, dependency health) are then not measured, and the workbook types them "judged (tool unavailable)" with the score the judging agents gave in Step 2.
+
+Online lookups run only when the user passed `--online` to `/quality-score`. Then add `--online` to the `build` command of Step 4 (for example `build --work-dir <workDir> <result files...> --online`); without `--online` from the user, never add it yourself. With it, `build` looks dependencies up through the project's own tools (`npm outdated` for a `package.json`, `pip-audit` for a `requirements.txt`), which send the package list to the package registry. Each check that went online is listed in the Run Info sheet under "Online checks".
+
+When a lookup fails (the tool is not installed, crashes or cannot reach the registry), the item falls back to judged with one `quality-score: note:` line naming the tool and the reason: pass it on as a note. The run continues; a failed lookup never stops it.
 
 ## Step 5 — Closing message
 

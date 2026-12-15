@@ -14,6 +14,7 @@ REQUIRED_TERMS = ("/quality-score", "QUALITY_SCORE_HOME", "quality_score.py", "d
                   "--rescore", "overall score", "workbook", "inside the project", "openpyxl", "no subagent")
 WARNING_STEP = re.compile(r"^## Step 1 .*?^### Size and cost warning\n(?P<body>.*?)(?=^#{2,3} )", re.DOTALL | re.MULTILINE)
 MEASURE_HEADING = re.compile(r"^#{2,3} Measured items", re.MULTILINE)
+ONLINE_STEP = re.compile(r"^#{2,3} Online dependency lookups[^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 NO_PROJECT_CODE = re.compile(r"never (?:runs|executes) (?:the project's own code|project code)", re.IGNORECASE)
 QUESTION_WORDING = re.compile(r"ask the user|\bconfirm|wait for (?:the user|approval|confirmation)|ask for approval|AskUserQuestion",
                               re.IGNORECASE)
@@ -51,6 +52,19 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn("judged (tool unavailable)", text)
         self.assertRegex(text, MEASURE_HEADING)
         self.assertRegex(text, NO_PROJECT_CODE)
+
+    def test_skill_doc_names_online_switch_and_offline_default(self):
+        found = ONLINE_STEP.search(skill_text())
+        self.assertIsNotNone(found, "SKILL.md has no 'Online dependency lookups' part")
+        body = found.group("body")
+        self.assertIn("build", body)
+        self.assertIn("--online", body)
+        self.assertRegex(body, r"(?i)by default[^.]*(?:no network|offline)|(?:no network|offline)[^.]*by default")
+        self.assertRegex(body, r"(?i)package list[^.]*(?:leaves|stays|never)|never[^.]*package list")
+        self.assertRegex(body, r"(?i)Run Info")
+        self.assertRegex(body, r"(?i)lookup fails[^.]*judged[^.]*note|fails[^.]*falls back to judged")
+        self.assertIn("judged (tool unavailable)", body)
+        self.assertEqual([], QUESTION_WORDING.findall(body))
 
     def test_skill_doc_frontmatter_is_portable_and_links_resolve(self):
         text = skill_text()

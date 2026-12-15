@@ -351,7 +351,7 @@ flowchart LR
         - #unit_test — `test_opt_in_records_online_check_in_run_info` — an online check is listed in Run Info
         - #integration_test — `test_default_run_makes_no_network_call` — with connections patched to fail, a default run still completes
         - #integration_test — `test_online_lookup_fails_falls_back_with_note` — a failing stub falls back to judged and adds a note
-- [ ] **FE-5** — SKILL.md documents the opt-in online switch and the offline default #frontend-role
+- [x] **FE-5** — SKILL.md documents the opt-in online switch and the offline default #frontend-role
     - Presentation · 1.0h
     - needs BE-15, FE-1 · completes S37
     - Tests
