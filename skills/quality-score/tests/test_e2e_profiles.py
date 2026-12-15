@@ -1,9 +1,11 @@
 """End to end on two project shapes: a library (no UI, database, API or personal data) and a monorepo (several languages and every layer in
 one tree). The real entry script runs as a child process from inside the project with no path argument and canned judge output; the
 workbook it leaves behind is checked as a user would read it. That an agent follows SKILL.md is covered by the manual tests of the plan."""
+import atexit
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,9 +40,24 @@ SUMMARY_AREA, SUMMARY_AVERAGE, SUMMARY_SCORED, SUMMARY_TOTAL = 0, 1, 2, 3
 OVERALL_LABEL = "Overall"
 
 
+_git_only_folder = []
+
+
+def git_only_path():
+    """A PATH folder holding only `git`: the tests that score canned judge answers assume no measuring tool (lizard, jscpd, madge) is
+    installed, and a machine that has one would measure items the canned answers score by hand."""
+    if not _git_only_folder:
+        folder = tempfile.mkdtemp(prefix="quality-score-path-")
+        atexit.register(shutil.rmtree, folder, ignore_errors=True)
+        os.symlink(shutil.which("git"), os.path.join(folder, "git"))
+        _git_only_folder.append(folder)
+    return _git_only_folder[0]
+
+
 def run_entry(arguments, cwd):
-    """Runs the entry script as a user would; returns (exit code, stdout, stderr)."""
-    done = subprocess.run([sys.executable, ENTRY] + arguments, cwd=cwd, capture_output=True, text=True, check=False)
+    """Runs the entry script as a user would, on a PATH with git and no measuring tool; returns (exit code, stdout, stderr)."""
+    done = subprocess.run([sys.executable, ENTRY] + arguments, cwd=cwd, capture_output=True, text=True, check=False,
+                          env={**os.environ, "PATH": git_only_path()})
     return done.returncode, done.stdout, done.stderr
 
 
