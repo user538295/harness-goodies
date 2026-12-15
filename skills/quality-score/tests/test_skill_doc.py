@@ -13,6 +13,8 @@ PORTABLE_KEYS = {"name", "description", "license", "compatibility", "metadata", 
 REQUIRED_TERMS = ("/quality-score", "QUALITY_SCORE_HOME", "quality_score.py", "detect", "plan", "validate", "build", "--work-dir",
                   "--rescore", "overall score", "workbook", "inside the project", "openpyxl", "no subagent")
 WARNING_STEP = re.compile(r"^## Step 1 .*?^### Size and cost warning\n(?P<body>.*?)(?=^#{2,3} )", re.DOTALL | re.MULTILINE)
+MEASURE_HEADING = re.compile(r"^#{2,3} Measured items", re.MULTILINE)
+NO_PROJECT_CODE = re.compile(r"never (?:runs|executes) (?:the project's own code|project code)", re.IGNORECASE)
 QUESTION_WORDING = re.compile(r"ask the user|\bconfirm|wait for (?:the user|approval|confirmation)|ask for approval|AskUserQuestion",
                               re.IGNORECASE)
 
@@ -33,8 +35,6 @@ class SkillDocTest(unittest.TestCase):
         self.assertEqual([], [term for term in REQUIRED_TERMS if term not in text])
         self.assertEqual([], QUESTION_WORDING.findall(text))
 
-    def test_skill_doc_frontmatter_is_portable_and_links_resolve(self):
-        text = skill_text()
     def test_skill_doc_warning_is_print_only(self):
         found = WARNING_STEP.search(skill_text())
         self.assertIsNotNone(found, "Step 1 has no 'Size and cost warning' part")
@@ -46,6 +46,14 @@ class SkillDocTest(unittest.TestCase):
         self.assertEqual([], QUESTION_WORDING.findall(body))
         self.assertNotRegex(body, r"(?i)\?|\bwait\b(?! for)|\bstop\b|\bpause\b|\bproceed (?:only )?(?:if|when|after)\b|\bdecline|\bcancel")
 
+    def test_skill_doc_mentions_fallback_label_and_no_project_code(self):
+        text = skill_text()
+        self.assertIn("judged (tool unavailable)", text)
+        self.assertRegex(text, MEASURE_HEADING)
+        self.assertRegex(text, NO_PROJECT_CODE)
+
+    def test_skill_doc_frontmatter_is_portable_and_links_resolve(self):
+        text = skill_text()
         self.assertEqual(set(), frontmatter_keys(text) - PORTABLE_KEYS)
         self.assertTrue({"name", "description"} <= frontmatter_keys(text))
         broken = [target for target in LINK.findall(text)

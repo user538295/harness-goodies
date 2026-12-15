@@ -304,7 +304,7 @@ flowchart LR
         - #unit_test — `test_cycle_adapter_parses_tool_output` — canned output becomes a measurement
         - #unit_test — `test_import_and_stub_scans_count_signals` — unresolvable imports and stub markers are counted
         - #integration_test — `test_missing_tools_every_item_falls_back_to_judged` — with no tools on PATH the run still completes
-- [ ] **FE-3** — SKILL.md describes the measure step and the fallback label #frontend-role
+- [x] **FE-3** — SKILL.md describes the measure step and the fallback label #frontend-role
     - Presentation · 1.0h
     - needs BE-11, FE-1 · completes S6
     - Tests
