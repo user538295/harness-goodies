@@ -7,17 +7,19 @@ without script files, a madge error or output that is not that list has no measu
 otherwise score as "no cycles"."""
 import json
 import os
+import re
 import tempfile
 
 from scoring.adapters.base import Measurement, MeasuringAdapter
-from scoring.detector import SKIPPED_FOLDERS, walk_text_files
+from scoring.detector import GENERATED_NAMES, GENERATED_SUFFIXES, SKIPPED_FOLDERS, walk_text_files
 
 TOOL_ID = "dependency-cycles"
 SCRIPT_EXTENSIONS = ("js", "jsx", "ts", "tsx")  # the extensions madge is told to read, when the project has files of them
 TS_CONFIG = "tsconfig.json"
 EXIT_CODES = (0, 1)  # madge exits 1 when it found cycles; any other code is an error
 CYCLE_SEPARATOR = " > "
-EXCLUDE_PATTERN = "(^|/)(%s)/" % "|".join(sorted(SKIPPED_FOLDERS))
+EXCLUDE_PATTERN = "(^|/)(%s)/|(^|/)(%s)$|(%s)$" % ("|".join(sorted(SKIPPED_FOLDERS)), "|".join(re.escape(name) for name in sorted(GENERATED_NAMES)),
+                                                   "|".join(re.escape(suffix) for suffix in GENERATED_SUFFIXES))
 ARGUMENTS = ("--circular", "--json", "--no-spinner", "--no-color", "--exclude", EXCLUDE_PATTERN)
 SCRATCH_PREFIX = "quality-score-madge-"
 

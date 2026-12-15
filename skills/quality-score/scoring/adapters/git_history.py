@@ -1,10 +1,13 @@
 """The git-history adapter (contract C3, S28): how concentrated the project's changes are, as the percentage of all file changes in the recent
 history that land in the most-changed tenth of the files. It only reads `git log`; outside a git repository, without commits, or with too few
-files to rank, it has no measurement and the item falls back to judged."""
+files to rank, it has no measurement and the item falls back to judged. Generated files (lockfiles, minified bundles) are left out: every
+dependency update rewrites a lockfile, so it would otherwise always be the hotspot."""
 import math
+import posixpath
 from collections import Counter
 
 from scoring.adapters.base import Measurement, MeasuringAdapter, OK, UNAVAILABLE
+from scoring.detector import is_generated
 
 TOOL_ID = "git-history"
 HISTORY_COMMIT_LIMIT = 1000  # recent commits read; older history is left out so a huge repository stays fast
@@ -25,7 +28,8 @@ class GitHistoryAdapter(MeasuringAdapter):
         if not self.available():
             return self.unavailable(item_id)
         result = self._run([self._which(self.executable), *LOG_ARGUMENTS], project_path)
-        counts = Counter(line for line in result.stdout.splitlines() if line) if result.code == 0 else Counter()
+        counts = Counter(line for line in result.stdout.splitlines() if line and not is_generated(posixpath.basename(line))
+                         ) if result.code == 0 else Counter()
         if len(counts) < MIN_FILES_TO_RANK:
             return self.unavailable(item_id)
         ranked = counts.most_common()

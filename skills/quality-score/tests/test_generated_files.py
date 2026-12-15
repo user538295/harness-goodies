@@ -1,15 +1,19 @@
 """Generated files (lockfiles, minified bundles, source maps) are left out of judging, listed in the plan, noted in the build and counted in Run Info."""
 import json
 import os
+import re
 
 from openpyxl import load_workbook
 
+from scoring.adapters import complexity, cycles
 from scoring.adapters.duplication import DuplicationAdapter
+from scoring.adapters.git_history import GitHistoryAdapter
 from scoring.detector import detect, is_generated
 from scoring.environment import Environment, ProcessResult
 from scoring.judge_prompts import plan_slices
 from tests.support import make_files
 from tests.test_adapters_analyzers import JSCPD_REPORT, fake_run, finder
+from tests.test_adapters_git import GIT, changes, history
 from tests.test_cli import CliCase
 
 GENERATED = {"package-lock.json": "{" + '"x": 1,' * 5000 + "}\n", "yarn.lock": "a@1:\n" * 2000, "dist-bundle/app.min.js": "var a=1;" * 3000,
@@ -93,3 +97,26 @@ class JscpdIgnoresGeneratedTests(CliCase):
         ignored = analysis[analysis.index("--ignore") + 1].split(",")
         for pattern in ("**/package-lock.json", "**/*.lock", "**/*.min.js", "**/*.js.map", "**/go.sum"):
             self.assertIn(pattern, ignored)
+
+
+class MeasuringToolsSkipGeneratedTests(CliCase):
+    def test_lizard_is_told_to_skip_generated_files(self):
+        arguments = " ".join(complexity.ARGUMENTS)
+        for pattern in ("*.min.js", "*.js.map", "*/package-lock.json", "*/go.sum"):
+            self.assertIn("-x %s" % pattern, arguments)
+
+    def test_madge_exclude_pattern_matches_generated_files_and_only_them(self):
+        pattern = re.compile(cycles.EXCLUDE_PATTERN)
+        for path in ("dist/app.min.js", "src/vendor/app.min.js", "node_modules/a/index.js", "web/app.js.map", "package-lock.json", "a/yarn.lock"):
+            self.assertTrue(pattern.search(path), path)
+        for path in ("src/app.js", "src/minjs.js", "src/lock.js", "src/a.min.js.ts", "package.json"):
+            self.assertFalse(pattern.search(path), path)
+
+    def test_lockfile_churn_does_not_count_as_a_change_hotspot(self):
+        """Every commit rewrites the lockfile: it must not turn into the most-changed file of the history."""
+        files = {"a.py": 3, **{"f%d.py" % number: 1 for number in range(9)}}
+        commits = [[*commit, "package-lock.json", "web/app.min.js"] for commit in changes(files)]
+        run = lambda argv, cwd: ProcessResult(0, history(*commits), "")
+        measurement = GitHistoryAdapter(lambda name: GIT if name == "git" else None, run).measure("/p", "git-history-01")
+        self.assertEqual("most changed: a.py (3 changes)", measurement.evidence)
+        self.assertAlmostEqual(100 * 3 / 12, measurement.value, places=1)

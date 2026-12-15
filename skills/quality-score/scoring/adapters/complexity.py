@@ -5,7 +5,7 @@ import csv
 import io
 
 from scoring.adapters.base import Measurement, MeasuringAdapter
-from scoring.detector import SKIPPED_FOLDERS
+from scoring.detector import GENERATED_NAMES, GENERATED_SUFFIXES, SKIPPED_FOLDERS
 
 TOOL_ID = "complexity"
 CCN_COLUMN = 1
@@ -15,7 +15,9 @@ START_COLUMN = 9
 MIN_COLUMNS = START_COLUMN + 1
 CURRENT_FOLDER_PREFIX = "./"
 EVIDENCE = "%s:%s %s (CCN %d)"
-ARGUMENTS = ("--csv", ".") + tuple(argument for folder in sorted(SKIPPED_FOLDERS) for argument in ("-x", "*/%s/*" % folder))
+EXCLUDED = ([*("*/%s/*" % folder for folder in sorted(SKIPPED_FOLDERS)), *("*/%s" % name for name in sorted(GENERATED_NAMES)),
+             *("*%s" % suffix for suffix in GENERATED_SUFFIXES)])
+ARGUMENTS = ("--csv", ".") + tuple(argument for pattern in EXCLUDED for argument in ("-x", pattern))
 
 
 class ComplexityAdapter(MeasuringAdapter):
