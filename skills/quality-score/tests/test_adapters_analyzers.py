@@ -1,7 +1,9 @@
 """The complexity, duplication and dependency-cycle adapters (C3) and the unresolvable-import and stub-marker scans (S5)."""
 import json
 import os
+import shutil
 import stat
+import tempfile
 import unittest
 from unittest import mock
 
@@ -13,7 +15,7 @@ from scoring.adapters.cycles import CycleAdapter
 from scoring.adapters.duplication import DuplicationAdapter
 from scoring.adapters.scans import STUB_MARKERS, UNRESOLVABLE_IMPORTS, scan_stub_markers, scan_unresolvable_imports
 from scoring.aggregate import TYPE_JUDGED_TOOL_UNAVAILABLE, build_rows
-from scoring.environment import Environment, ProcessResult
+from scoring.environment import Environment, ProcessResult, run_process
 from scoring.validator import MergeResult
 from tests import test_cli
 from tests.support import RUBRIC_PATH, RubricFileTestCase, make_files
@@ -82,6 +84,32 @@ class DuplicationAdapterTest(unittest.TestCase):
         DuplicationAdapter(finder("jscpd"), fake_run("", writes={"jscpd-report.json": json.dumps(JSCPD_REPORT)}, calls=calls)).measure("/p", "i")
         analysis = next(argv for argv in calls if "--output" in argv)
         self.assertFalse(analysis[analysis.index("--output") + 1].startswith("/p"))
+
+    def test_the_project_config_is_replaced_by_an_empty_one_outside_the_project(self):
+        """jscpd reads `.jscpd.json` and the `jscpd` key of package.json from the project: a `threshold` there makes it exit 1, a `minLines` or
+        `mode` changes the number. Its `--config` names one file instead, and that file is empty."""
+        seen = []
+
+        def run(argv, cwd):
+            if "--config" in argv:
+                with open(argv[argv.index("--config") + 1], encoding="utf-8") as handle:
+                    seen.append((argv[argv.index("--config") + 1], json.load(handle)))
+            return fake_run("", writes={"jscpd-report.json": json.dumps(JSCPD_REPORT)})(argv, cwd)
+
+        DuplicationAdapter(finder("jscpd"), run).measure("/p", "i")
+        [(path, document)] = seen
+        self.assertEqual({}, document)
+        self.assertFalse(path.startswith("/p/"))
+
+    @unittest.skipUnless(shutil.which("jscpd"), "jscpd is not installed")
+    def test_a_project_threshold_does_not_make_the_real_tool_fail(self):
+        with tempfile.TemporaryDirectory() as folder:
+            function = "def f%d(x):\n    y = x + 1\n    z = y * 2\n    w = z - 3\n    for i in range(10):\n        print(i, w, z, y)\n    return w + z + y + x\n"
+            body = function % 1 + function % 2  # 94 tokens: jscpd reports a clone from 50
+            make_files(folder, {"a.py": body, "b.py": body, ".jscpd.json": '{"threshold": 0.1, "minLines": 50}'})
+            measurement = DuplicationAdapter(shutil.which, run_process).measure(folder, "i")
+        self.assertEqual("ok", measurement.status)
+        self.assertGreater(measurement.value, 0)
 
     def test_empty_missing_or_unreadable_report_is_unavailable(self):
         empty = json.dumps({"statistics": {"total": {"lines": 0, "percentage": 0}}, "duplicates": []})

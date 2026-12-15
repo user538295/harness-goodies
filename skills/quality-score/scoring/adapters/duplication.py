@@ -1,6 +1,7 @@
 """The duplication adapter (contract C3, S5): the percentage of duplicated lines, from the `jscpd` copy-paste detector, which reads source text
 and runs none of it. jscpd writes its json report into a folder; the adapter gives it a temporary folder outside the project, so the project
-stays untouched. The report holds `statistics.total` (lines, percentage) and a `duplicates` list of clone pairs. A tool failure, an unreadable
+stays untouched. jscpd would also read `.jscpd.json` and the `jscpd` key of package.json from the project, where a `threshold` makes it exit 1 and a
+`minLines` or `mode` changes the number; `--config` names an empty config file in that same temporary folder instead (checked on jscpd 5.4.3). The report holds `statistics.total` (lines, percentage) and a `duplicates` list of clone pairs. A tool failure, an unreadable
 report or a project without lines has no measurement."""
 import json
 import os
@@ -11,6 +12,8 @@ from scoring.detector import GENERATED_NAMES, GENERATED_SUFFIXES, SKIPPED_FOLDER
 
 TOOL_ID = "duplication"
 REPORT_FILE = "jscpd-report.json"
+CONFIG_FILE = "jscpd-config.json"
+EMPTY_CONFIG = "{}"
 EVIDENCE = "%s:%d-%d duplicates %s:%d-%d"
 IGNORE_GLOBS = ",".join([*("**/%s/**" % folder for folder in sorted(SKIPPED_FOLDERS)), *("**/%s" % name for name in sorted(GENERATED_NAMES)),
                          *("**/*%s" % suffix for suffix in GENERATED_SUFFIXES)])
@@ -28,7 +31,13 @@ class DuplicationAdapter(MeasuringAdapter):
         if not self.available():
             return self.unavailable(item_id)
         with tempfile.TemporaryDirectory(prefix="quality-score-jscpd-") as report_folder:
-            result = self._run([self._which(self.executable), ".", "--reporters", "json", "--output", report_folder, "--silent",
+            config = os.path.join(report_folder, CONFIG_FILE)
+            try:
+                with open(config, "w", encoding="utf-8") as handle:
+                    handle.write(EMPTY_CONFIG)
+            except OSError:
+                return self.unavailable(item_id)
+            result = self._run([self._which(self.executable), ".", "--config", config, "--reporters", "json", "--output", report_folder, "--silent",
                                 "--ignore", IGNORE_GLOBS], project_path)
             try:
                 with open(os.path.join(report_folder, REPORT_FILE), encoding="utf-8") as handle:
