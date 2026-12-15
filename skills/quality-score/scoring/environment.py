@@ -1,8 +1,9 @@
 """Everything a run takes from the machine. Each argument defaults to the real thing and is a test injection point: `run` is the
-one process runner behind git and the measuring tools; `import_module` is the probe for `openpyxl`; `make_work_dir` creates the
+one process runner behind git and the measuring tools; `which` finds a measuring tool on PATH; `import_module` is the probe for `openpyxl`; `make_work_dir` creates the
 run's working folder outside the project."""
 import importlib
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,8 +31,9 @@ def run_process(argv, cwd):
 
 
 class Environment:
-    def __init__(self, run=None, stdout=None, stderr=None, get_cwd=None, today=None, now=None, import_module=None, make_work_dir=None):
+    def __init__(self, run=None, stdout=None, stderr=None, get_cwd=None, today=None, now=None, import_module=None, make_work_dir=None, which=None):
         self.run = run_process if run is None else run
+        self.which = shutil.which if which is None else which
         self.stdout = sys.stdout if stdout is None else stdout
         self.stderr = sys.stderr if stderr is None else stderr
         self.get_cwd = os.getcwd if get_cwd is None else get_cwd

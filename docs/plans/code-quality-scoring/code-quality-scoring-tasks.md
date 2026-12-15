@@ -278,7 +278,7 @@ flowchart LR
 
 ### Phase 4 · Get tool-backed scores, with a labelled fallback *(measured items use available tools; a missing tool falls back to judged)*
 
-- [ ] **BE-11** — Measuring adapter base `scoring/adapters/base.py` (available, requires-network, measure; injected `which` and `run` as in [environment.py](../../../skills/estimate/estimation/environment.py)), threshold-to-score mapping from the rubric, "judged (tool unavailable)" fallback, Run Info tools list, measure step wired into the run #backend-role
+- [x] **BE-11** — Measuring adapter base `scoring/adapters/base.py` (available, requires-network, measure; injected `which` and `run` as in [environment.py](../../../skills/estimate/estimation/environment.py)), threshold-to-score mapping from the rubric, "judged (tool unavailable)" fallback, Run Info tools list, measure step wired into the run #backend-role
     - Use Case · 5.0h
     - needs BE-1, BE-5, BE-7 · completes C3, S5, S6
     - Tests

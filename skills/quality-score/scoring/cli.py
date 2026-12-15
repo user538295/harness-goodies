@@ -97,12 +97,13 @@ def _build(invocation, environment, skill_dir):
     results = [_read_result(path) for path in invocation.results + invocation.rescores]
     merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
     profile = run_plan.profile
-    rows = build_rows(rubric, merged, (), not_applicable_ids(rubric, profile.layers))
+    measured = measure_items(rubric, measuring_adapters(environment), run_plan.project_path)
+    rows = build_rows(rubric, merged, measured.results, not_applicable_ids(rubric, profile.layers))
     summary = summarize(rubric, rows)
     assigned = set(run_plan.slice_plan.assigned_files)
     files_read = len(assigned.intersection(name for result in results for name in result.filesRead))
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
-                   workdir.layer_names(profile.layers), (), (), files_read, run_info.size_facts(profile))
+                   workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
     return "%s\noverall score: %s\n" % (path, overall), _notes(merged.shortfalls, run_plan.slice_plan.skipped_files)
