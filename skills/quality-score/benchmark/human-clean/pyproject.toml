@@ -1,0 +1,5 @@
+[project]
+name = "recipes"
+version = "1.0.0"
+description = "Scale recipes between serving sizes"
+requires-python = ">=3.9"

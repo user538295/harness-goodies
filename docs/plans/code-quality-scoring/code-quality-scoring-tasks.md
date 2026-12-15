@@ -431,7 +431,7 @@ flowchart LR
 
 ### Phase 9 · Trust the judged scores *(calibration fixtures show that two runs agree and that human-written code is not marked down; anchors that make two runs disagree are rewritten in the rubric)*
 
-- [ ] **BE-22** — Calibration fixtures: a catalogue of planted cases (human-written clean code, a project with no tests, a library) in the style of the [clean-code-review benchmark](../../../skills/clean-code-review/benchmark/README.md), and the agreed tolerance #backend-role
+- [x] **BE-22** — Calibration fixtures: a catalogue of planted cases (human-written clean code, a project with no tests, a library) in the style of the [clean-code-review benchmark](../../../skills/clean-code-review/benchmark/README.md), and the agreed tolerance #backend-role
     - Frameworks & Drivers · 6.0h
     - needs BE-17, BE-18, BE-19, BE-20 · completes S30, S31
     - Tests

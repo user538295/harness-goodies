@@ -1,0 +1,190 @@
+{
+  "version": "1",
+  "tolerance": 1,
+  "cases": [
+    {
+      "id": "human-clean-ai-slop",
+      "project": "human-clean",
+      "file": "recipes/scaling.py",
+      "item": "ai-slop-01",
+      "band": [4, 5],
+      "why": "Well-written human code: real imports, no stubs, comments that explain why. S30: scored 4 or higher."
+    },
+    {
+      "id": "human-clean-dead-code",
+      "project": "human-clean",
+      "file": "recipes/__init__.py",
+      "item": "dead-code-01",
+      "band": [4, 5],
+      "why": "Every function and export is reached; the slop item must not re-score this."
+    },
+    {
+      "id": "human-clean-names",
+      "project": "human-clean",
+      "file": "recipes/units.py",
+      "item": "readability-01",
+      "band": [4, 5],
+      "why": "Names reveal intent (format_quantity, LARGEST_DENOMINATOR, shopping_list)."
+    },
+    {
+      "id": "human-clean-functions",
+      "project": "human-clean",
+      "file": "recipes/scaling.py",
+      "item": "clean-code-01",
+      "band": [4, 5],
+      "why": "Every function is short, does one thing at one level."
+    },
+    {
+      "id": "human-clean-comments",
+      "project": "human-clean",
+      "file": "recipes/units.py",
+      "item": "readability-02",
+      "band": [3, 5],
+      "why": "Comments and docstrings explain why, not what."
+    },
+    {
+      "id": "human-clean-tests",
+      "project": "human-clean",
+      "file": "tests/test_scaling.py",
+      "item": "test-quality-02",
+      "band": [4, 5],
+      "why": "Tests assert observable behaviour with no doubles."
+    },
+    {
+      "id": "no-tests-business-logic",
+      "project": "no-tests",
+      "file": "inventory/stock.py",
+      "item": "coverage-02",
+      "band": [1, 2],
+      "why": "No test of the business logic (S22)."
+    },
+    {
+      "id": "no-tests-modules",
+      "project": "no-tests",
+      "file": "inventory/report.py",
+      "item": "coverage-03",
+      "band": [1, 2],
+      "why": "Whole modules have no test at all (S22)."
+    },
+    {
+      "id": "no-tests-tooling",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "coverage-04",
+      "band": [1, 2],
+      "why": "No test setup and no coverage tooling (S22)."
+    },
+    {
+      "id": "no-tests-quality",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "test-quality-01",
+      "band": [1, 2],
+      "why": "Tests are missing; the item stays scored, never not applicable (S22)."
+    },
+    {
+      "id": "no-tests-assertions",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "test-quality-02",
+      "band": [1, 2],
+      "why": "There are no tests; the item stays scored, never not applicable (S22)."
+    },
+    {
+      "id": "no-tests-feature-tests",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "test-quality-03",
+      "band": [1, 2],
+      "why": "There are no tests; the item stays scored, never not applicable (S22)."
+    },
+    {
+      "id": "no-tests-reliability",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "test-quality-04",
+      "band": [1, 2],
+      "why": "There are no tests; the item stays scored, never not applicable (S22)."
+    },
+    {
+      "id": "no-tests-runnable",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "test-quality-05",
+      "band": [1, 2],
+      "why": "There are no tests; the item stays scored, never not applicable (S22)."
+    },
+    {
+      "id": "no-tests-build",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "build-01",
+      "band": [1, 2],
+      "why": "No build file, no pinned dependency, no documented way to build or run (S22)."
+    },
+    {
+      "id": "no-tests-pipeline",
+      "project": "no-tests",
+      "file": "README.md",
+      "item": "build-02",
+      "band": [1, 2],
+      "why": "No pipeline configuration of its own (S22)."
+    },
+    {
+      "id": "library-no-ui",
+      "project": "library",
+      "file": "README.md",
+      "item": "ui-01",
+      "band": "notApplicable",
+      "why": "A library has no screens."
+    },
+    {
+      "id": "library-no-database",
+      "project": "library",
+      "file": "README.md",
+      "item": "database-01",
+      "band": "notApplicable",
+      "why": "A library has no schema."
+    },
+    {
+      "id": "library-no-api",
+      "project": "library",
+      "file": "README.md",
+      "item": "api-01",
+      "band": "notApplicable",
+      "why": "A library has no endpoints."
+    },
+    {
+      "id": "library-no-personal-data",
+      "project": "library",
+      "file": "README.md",
+      "item": "privacy-01",
+      "band": "notApplicable",
+      "why": "A text-helper library collects no personal data."
+    },
+    {
+      "id": "library-swallowed-errors",
+      "project": "library",
+      "file": "textkit/durations.py",
+      "item": "error-handling-01",
+      "band": [1, 2],
+      "why": "Planted: parse_duration answers None for any failure, read_durations drops an unreadable file silently, so callers cannot tell success from failure."
+    },
+    {
+      "id": "library-docs",
+      "project": "library",
+      "file": "README.md",
+      "item": "documentation-01",
+      "band": [4, 5],
+      "why": "README says what it is, how to install, use and test it, and names the entry points."
+    },
+    {
+      "id": "library-tests",
+      "project": "library",
+      "file": "tests/test_slugs.py",
+      "item": "test-quality-02",
+      "band": [3, 5],
+      "why": "Behaviour-asserting tests; part of the library (read_durations) is untested."
+    }
+  ]
+}
