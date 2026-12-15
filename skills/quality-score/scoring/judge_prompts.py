@@ -8,11 +8,10 @@ from typing import Tuple
 
 from scoring.detector import CHARS_PER_TOKEN, walk_text_files
 from scoring.errors import ProjectError
+from scoring.rubric import applies
 
 SLICE_TOKEN_BUDGET = 60000
 SLICE_ID_PREFIX = "slice-"
-LAYER_APPLICABILITY = {"ui": "ui", "database": "database", "api": "api", "personalData": "personal_data"}
-ALWAYS = "always"
 RESULT_SHAPE = """Return one JSON object and nothing else:
 {
   "sliceId": "<the slice id above>",
@@ -74,8 +73,7 @@ def plan_slices(project_path, token_budget=SLICE_TOKEN_BUDGET):
 def judged_items(rubric, layers, measured_ids=()):
     """The rubric items a judge scores: those that apply to the project's layers and were not already measured."""
     measured = set(measured_ids)
-    return tuple(item for item in rubric.items if item.id not in measured and (
-        item.applies_to == ALWAYS or getattr(layers, LAYER_APPLICABILITY[item.applies_to])))
+    return tuple(item for item in rubric.items if item.id not in measured and applies(item, layers))
 
 
 def build_prompt(rubric, layers, slice_, project_path, measured_ids=()):

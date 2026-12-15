@@ -2,14 +2,16 @@
 import unittest
 
 from scoring.aggregate import (MeasuredResult, NOT_APPLICABLE_RATIONALE, build_rows, scored_text, summarize)
-from scoring.rubric import Anchors, Area, Rubric, RubricItem
+from scoring.detector import Layers
+from scoring.rubric import Anchors, Area, Rubric, RubricItem, load, not_applicable_ids
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult, UNSCORED_RATIONALE
+from tests.support import RUBRIC_PATH
 
 ANCHORS = Anchors("Bad.", "Fine.", "Best.")
 
 
-def item(item_id, area, kind="judged"):
-    return RubricItem(item_id, area, kind, False, "always", ANCHORS, None)
+def item(item_id, area, kind="judged", applies_to="always"):
+    return RubricItem(item_id, area, kind, False, applies_to, ANCHORS, None)
 
 
 def judged(item_id, score, anchor="Fine."):
@@ -66,6 +68,38 @@ class AggregateTest(unittest.TestCase):
         rb = rubric(item("m-1", "m", "measured"))
         row = rows_of(rb, [judged("m-1", 3)])[0]
         self.assertEqual(("judgedToolUnavailable", 3, "a.py:1"), (row.type, row.score, row.evidence))
+
+    def test_library_profile_marks_ui_database_api_items_not_applicable(self):
+        shipped = load(RUBRIC_PATH)
+        library = Layers(ui=False, database=False, api=False, tests=True, personal_data=False)
+        skipped = set(not_applicable_ids(shipped, library))
+        expected = {i.id for i in shipped.items if i.applies_to != "always" and i.area not in ("test-coverage", "test-quality")}
+        self.assertEqual(expected, skipped)
+        self.assertTrue({"ui-01", "database-01", "api-01", "database-02"} <= skipped)
+        full = Layers(ui=True, database=True, api=True, tests=True, personal_data=True)
+        self.assertEqual((), not_applicable_ids(shipped, full))
+        only_api = Layers(ui=False, database=False, api=True, tests=False, personal_data=False)
+        self.assertNotIn("api-01", not_applicable_ids(shipped, only_api))
+
+    def test_all_not_applicable_area_is_left_out_of_overall(self):
+        rb = rubric(item("a-1", "a"), item("u-1", "u", applies_to="ui"), item("u-2", "u", applies_to="ui"))
+        rows = rows_of(rb, [judged("a-1", 4)], not_applicable={"u-1", "u-2"})
+        summary = summarize(rb, rows)
+        self.assertEqual((None, 0, 0), (summary.areas[1].average, summary.areas[1].scored, summary.areas[1].total))
+        self.assertEqual(4.0, summary.overall)
+        self.assertEqual((1, 1), (summary.scoredItems, summary.totalItems))
+        everything = summarize(rb, rows_of(rb, not_applicable={"a-1", "u-1", "u-2"}))
+        self.assertEqual((None, 0, 0), (everything.overall, everything.scoredItems, everything.totalItems))
+
+    def test_test_items_are_never_not_applicable(self):
+        rb = rubric(item("coverage-01", "test-coverage", "measured"), item("test-quality-01", "test-quality"), item("a-1", "a"))
+        notes = JudgedScore("test-quality-01", None, True, None, (), "no tests")
+        rows = rows_of(rb, [notes, judged("a-1", 3)], not_applicable={"coverage-01", "test-quality-01"})
+        self.assertEqual({"coverage-01": "unscored", "test-quality-01": "unscored", "a-1": "scored"}, {r.itemId: r.status for r in rows})
+        no_tests = Layers(ui=False, database=False, api=False, tests=False, personal_data=False)
+        self.assertEqual((), not_applicable_ids(rb, no_tests))
+        low = rows_of(rb, [judged("test-quality-01", 1)], not_applicable={"test-quality-01"})
+        self.assertEqual(("scored", 1), (low[1].status, low[1].score))
 
 
 if __name__ == "__main__":

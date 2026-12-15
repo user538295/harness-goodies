@@ -4,10 +4,13 @@ import json
 import os
 
 from scoring import judge_prompts, rubric as rubric_module, run_info, workdir
+from scoring.adapters import measuring_adapters
+from scoring.adapters.base import measure_items
 from scoring.aggregate import build_rows, summarize
 from scoring.arguments import ArgumentError, parse
 from scoring.detector import detect
 from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
+from scoring.rubric import not_applicable_ids
 from scoring.validator import JudgmentMerger, parse_slice_result, validate
 
 EXIT_OK = 0
@@ -93,11 +96,11 @@ def _build(invocation, environment, skill_dir):
     rubric = rubric_module.load(run_plan.rubric_path)
     results = [_read_result(path) for path in invocation.results + invocation.rescores]
     merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
-    rows = build_rows(rubric, merged, (), ())
+    profile = run_plan.profile
+    rows = build_rows(rubric, merged, (), not_applicable_ids(rubric, profile.layers))
     summary = summarize(rubric, rows)
     assigned = set(run_plan.slice_plan.assigned_files)
     files_read = len(assigned.intersection(name for result in results for name in result.filesRead))
-    profile = run_plan.profile
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
                    workdir.layer_names(profile.layers), (), (), files_read, run_info.size_facts(profile))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)

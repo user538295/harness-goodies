@@ -10,6 +10,7 @@ import unittest
 
 from openpyxl import load_workbook
 
+from scoring import rubric as rubric_module
 from scoring.arguments import CURRENT_FOLDER, ArgumentError, parse
 from scoring.cli import run
 from scoring.environment import Environment
@@ -125,6 +126,20 @@ class FlowTest(CliCase):
         info = {row[0]: row[1] for row in workbook["Run Info"].iter_rows(min_row=2, values_only=True)}
         self.assertEqual(len(FILES), info["Files read"])
         self.assertEqual("demo", info["Project"])
+
+    def test_library_fixture_summary_shows_scored_xOf_y(self):
+        plan = self.plan()
+        results = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + results)
+        self.assertEqual((0, ""), (code, err))
+        shipped = rubric_module.load(os.path.join(SKILL_DIR, "rubric.json"))
+        applicable = [i for i in shipped.items if i.applies_to == "always"]
+        summary = load_workbook(out.splitlines()[0], data_only=True)["Summary"]
+        texts = [cell.value for row in summary.iter_rows() for cell in row if isinstance(cell.value, str)]
+        self.assertIn("scored %d of %d" % (len(applicable), len(applicable)), texts)
+        scores = load_workbook(out.splitlines()[0], data_only=True)["Scores"]
+        statuses = [row[4] for row in scores.iter_rows(min_row=2, values_only=True)]
+        self.assertEqual(len(shipped.items) - len(applicable), statuses.count("notApplicable"))
 
     def test_build_notes_unread_files(self):
         plan = self.plan()

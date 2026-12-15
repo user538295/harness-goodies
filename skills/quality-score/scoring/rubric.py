@@ -16,6 +16,11 @@ MEASURED = "measured"
 JUDGED = "judged"
 ITEM_TYPES = (MEASURED, JUDGED)
 APPLICABILITIES = ("always", "ui", "database", "api", "personalData")
+ALWAYS = "always"
+# The project-profile layer (attribute of the detector's Layers) an item with that appliesTo needs.
+LAYER_APPLICABILITY = {"ui": "ui", "database": "database", "api": "api", "personalData": "personal_data"}
+# Test items are never N/A: a project without tests still scores them (low).
+TEST_AREAS = ("test-coverage", "test-quality")
 ANCHOR_KEYS = ("one", "three", "five")
 SCORE_BANDS = 5
 THRESHOLD_COUNT = SCORE_BANDS - 1  # upper bounds between five bands
@@ -57,6 +62,16 @@ class Rubric:
     version: str
     areas: Tuple[Area, ...]
     items: Tuple[RubricItem, ...]
+
+
+def applies(item, layers):
+    """Whether `item` applies to a project with `layers`: test items always do, others when appliesTo is always or its layer is present."""
+    return item.area in TEST_AREAS or item.applies_to == ALWAYS or bool(getattr(layers, LAYER_APPLICABILITY[item.applies_to]))
+
+
+def not_applicable_ids(rubric, layers):
+    """The ids of the rubric items that do not apply to a project with `layers`, in rubric order."""
+    return tuple(item.id for item in rubric.items if not applies(item, layers))
 
 
 def _text(value):

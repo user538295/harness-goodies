@@ -232,7 +232,7 @@ flowchart LR
 
 ### Phase 2 · Score a library or CLI with non-applicable items left out *(items with no UI, database, API or personal data become N/A and drop out of the totals)*
 
-- [ ] **BE-8** — Applicability and N/A rules in rubric and aggregation: items declare when they apply; N/A rows are excluded; an all-N/A area leaves the mean; test items are never N/A #backend-role
+- [x] **BE-8** — Applicability and N/A rules in rubric and aggregation: items declare when they apply; N/A rows are excluded; an all-N/A area leaves the mean; test items are never N/A #backend-role
     - Use Case · 4.0h
     - needs BE-2, BE-5, BE-6 · completes S18, S20
     - Tests
