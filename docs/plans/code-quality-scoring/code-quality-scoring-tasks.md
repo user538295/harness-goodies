@@ -380,7 +380,7 @@ flowchart LR
         - #unit_test — `test_design_areas_every_item_has_permanent_id_and_three_anchors` — IDs unique, anchors present
         - #unit_test — `test_design_areas_applicability_declared` — each item names the layer it applies to
         - #integration_test — `test_design_areas_not_applicable_for_library_fixture` — UI, database and API items are N/A for a library
-- [ ] **BE-18** — Rubric content, test areas: test coverage (measured, judged fallback) and test quality (do tests check behaviour and features) #backend-role
+- [x] **BE-18** — Rubric content, test areas: test coverage (measured, judged fallback) and test quality (do tests check behaviour and features) #backend-role
     - Entity · 6.0h
     - needs BE-12, BE-16 · completes S22, C1
     - Tests

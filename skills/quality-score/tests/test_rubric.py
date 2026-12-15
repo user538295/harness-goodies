@@ -13,6 +13,7 @@ GOLDEN_IDS = [
     "architecture-02", "architecture-03", "architecture-04", "architecture-05", "code-structure-02", "code-structure-03",
     "code-structure-04", "code-structure-05", "readability-02", "readability-03", "readability-04", "readability-05",
     "antipatterns-02", "antipatterns-03", "antipatterns-04", "antipatterns-05",
+    "coverage-02", "coverage-03", "coverage-04", "test-quality-02", "test-quality-03", "test-quality-04", "test-quality-05",
     "code-structure-01", "coverage-01", "test-quality-01", "readability-01", "antipatterns-01", "git-history-01",
     "dependencies-01",
 ]

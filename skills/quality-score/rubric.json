@@ -490,6 +490,42 @@
       }
     },
     {
+      "id": "coverage-02",
+      "area": "test-coverage",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no tests of the business logic, or the tests touch only trivial code such as getters and constructors.",
+        "three": "The main business logic has tests, but edge cases and failure paths are mostly untested.",
+        "five": "All important business logic is tested, including edge cases, boundary values and every rejection or error path."
+      }
+    },
+    {
+      "id": "coverage-03",
+      "area": "test-coverage",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no tests, or whole modules and features have no test at all.",
+        "three": "Most modules and features have tests, with a few untested parts left.",
+        "five": "Every module, layer and feature has tests, and no part of the code is left without a test of its own."
+      }
+    },
+    {
+      "id": "coverage-04",
+      "area": "test-coverage",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There is no test setup and no coverage tooling, so nobody can see what the tests cover.",
+        "three": "Coverage can be measured with a command, but no threshold is enforced and the figure is not tracked.",
+        "five": "Coverage is measured on every build, a minimum is enforced so it cannot drop, and the report is kept with the project."
+      }
+    },
+    {
       "id": "test-quality-01",
       "area": "test-quality",
       "type": "judged",
@@ -499,6 +535,54 @@
         "one": "Tests are missing, flaky or only prove that the code runs without checking behaviour.",
         "three": "Tests check behaviour and run reliably, with some slow, coupled or unclear ones.",
         "five": "Tests are fast, isolated and readable, assert behaviour rather than implementation and fail for one clear reason."
+      }
+    },
+    {
+      "id": "test-quality-02",
+      "area": "test-quality",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no tests, or the tests have no real assertions, only call the code or check mocks and internals that a refactoring would break.",
+        "three": "Most tests assert results that a user or caller can observe, with some that check internals or lean on heavy mocking.",
+        "five": "Every test asserts observable behaviour and results, uses test doubles only at the boundaries, and survives a refactoring of the internals."
+      }
+    },
+    {
+      "id": "test-quality-03",
+      "area": "test-quality",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no tests of the features, or test names such as test1 say nothing about which feature or rule they prove.",
+        "three": "Most features have a test named after the behaviour, but some requirements and rules cannot be found in the tests.",
+        "five": "Every feature and rule has a test named after the behaviour it proves, so the test names read as the specification of the product."
+      }
+    },
+    {
+      "id": "test-quality-04",
+      "area": "test-quality",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no tests, or the tests depend on order, shared state, real clocks or networks, are skipped, or fail at random.",
+        "three": "Most tests are independent and repeatable, with a few that share state, sleep or are skipped without a reason.",
+        "five": "Every test sets up its own state, never touches the network, clock or other tests, gives the same result on every run and none is skipped."
+      }
+    },
+    {
+      "id": "test-quality-05",
+      "area": "test-quality",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no tests, or they cannot be run with a documented command and nobody runs them automatically.",
+        "three": "Tests run with one command, but only unit tests exist or they run only on a developer's machine.",
+        "five": "Unit, integration and end-to-end tests are balanced, run with one command and run automatically on every change."
       }
     },
     {
@@ -746,6 +830,19 @@
       "arch-17": "code-structure-03",
       "ddd-*": "architecture-05",
       "tests-*": "test-quality-01",
+      "tests-01": "coverage-03",
+      "tests-02": "test-quality-03",
+      "tests-03": "test-quality-02",
+      "tests-04": "test-quality-04",
+      "tests-05": "test-quality-02",
+      "tests-06": "test-quality-04",
+      "tests-07": "coverage-02",
+      "tests-08": "test-quality-04",
+      "tests-09": "test-quality-02",
+      "tests-10": "test-quality-02",
+      "tests-11": "coverage-02",
+      "tests-12": "test-quality-02",
+      "tests-13": "test-quality-02",
       "safety-*": "clean-code-01"
     },
     "openCodeReview": {
