@@ -5,9 +5,13 @@ its own count: a stale package is not a vulnerable one. Every lookup goes to a p
 machine; the adapters therefore do nothing unless they were built with `online=True` (the user's `--online` opt-in). A default run spawns no
 process here and the items fall back to judged. An online lookup that fails (tool crash, unreadable output, a registry that cannot be
 reached) never stops the run: the item falls back to judged with a note. The tools only read manifests and the registry; `pip-audit` runs
-with `--disable-pip --no-deps`, so no project code or build script runs."""
+with `--disable-pip --no-deps`, so no project code or build script runs. npm reads `.npmrc` from its working folder and fills `${VAR}` in it
+from the environment, so a project could aim the lookup at its own registry and have a token of the user's sent there: npm therefore runs
+in an empty scratch folder holding copies of the manifest and lockfile only."""
 import json
 import os
+import shutil
+import tempfile
 from dataclasses import dataclass, replace
 from typing import Callable, Dict, Tuple
 
@@ -72,15 +76,18 @@ class Ecosystem:
     executable: str
     arguments: Tuple[str, ...]
     count: Callable
+    copied_files: Tuple[str, ...] = ()  # when set, the tool runs in a scratch folder with copies of those of these files that exist
 
 
+NPM_FILES = ("package.json", "package-lock.json", "npm-shrinkwrap.json")
+SCRATCH_PREFIX = "quality-score-npm-"
 AUDIT_ECOSYSTEMS = (
-    Ecosystem("package.json", "npm", ("audit", "--json"), _vulnerable_npm_audit),
+    Ecosystem("package.json", "npm", ("audit", "--json"), _vulnerable_npm_audit, NPM_FILES),
     Ecosystem("requirements.txt", "pip-audit",
               ("--disable-pip", "--no-deps", "--requirement", "requirements.txt", "--format", "json", "--progress-spinner", "off"),
               _vulnerable_pip_audit),
 )
-OUTDATED_ECOSYSTEMS = (Ecosystem("package.json", "npm", ("outdated", "--json"), _outdated_npm),)
+OUTDATED_ECOSYSTEMS = (Ecosystem("package.json", "npm", ("outdated", "--json"), _outdated_npm, NPM_FILES),)
 
 
 class DependencyLookupAdapter(MeasuringAdapter):
@@ -117,15 +124,27 @@ class DependencyLookupAdapter(MeasuringAdapter):
         flagged = 0
         for ecosystem in found:
             try:
-                flagged += ecosystem.count(self._run([self._which(ecosystem.executable), *ecosystem.arguments], project_path))
+                flagged += ecosystem.count(self._lookup(ecosystem, project_path))
             except LookupFailure as failure:
                 return self.unavailable(item_id, NOTE_FAILED % (ecosystem.executable, failure))
-        tools = SEPARATOR.join(self._tool_label(ecosystem.executable, project_path) for ecosystem in found)
+        tools = SEPARATOR.join(self._tool_label(ecosystem.executable) for ecosystem in found)
         return Measurement(item_id, OK, float(flagged), self.tool_id, tools, SEPARATOR.join(ecosystem.manifest for ecosystem in found))
 
-    def _tool_label(self, executable: str, project_path: str) -> str:
+    def _lookup(self, ecosystem: Ecosystem, project_path: str):
+        """Runs the ecosystem's tool: in the project, or, for npm, in a scratch folder that holds copies of the manifest and lockfile only."""
+        command = [self._which(ecosystem.executable), *ecosystem.arguments]
+        if not ecosystem.copied_files:
+            return self._run(command, project_path)
+        with tempfile.TemporaryDirectory(prefix=SCRATCH_PREFIX) as scratch_folder:
+            for name in ecosystem.copied_files:
+                source = os.path.join(project_path, name)
+                if os.path.isfile(source):
+                    shutil.copy(source, scratch_folder)
+            return self._run(command, scratch_folder)
+
+    def _tool_label(self, executable: str) -> str:
         if executable not in self._versions:
-            result = self._run([self._which(executable), "--version"], project_path)
+            result = self._run([self._which(executable), "--version"], tempfile.gettempdir())
             found = VERSION_PATTERN.search(result.stdout) if result.code == 0 else None
             self._versions[executable] = "%s %s" % (executable, found.group(0)) if found else executable
         return self._versions[executable]
