@@ -13,9 +13,10 @@ from openpyxl import load_workbook
 from scoring import rubric as rubric_module
 from scoring.adapters.base import measure_items
 from scoring.adapters.dependency_audit import DependencyAuditAdapter
-from scoring.aggregate import TYPE_JUDGED_TOOL_UNAVAILABLE, TYPE_MEASURED
+from scoring.aggregate import TYPE_MEASURED
 from scoring.arguments import ArgumentError, parse
 from scoring.environment import ProcessResult, run_process
+from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests import test_cli
 from tests.support import RUBRIC_PATH, make_files
 
@@ -215,7 +216,7 @@ class PipelineTest(test_cli.CliCase):
             row, info, err = self.build()
         self.assertEqual([], blocked.mock_calls)
         self.assertEqual([], self.tools.lookups())
-        self.assertEqual(TYPE_JUDGED_TOOL_UNAVAILABLE, row[2])
+        self.assertEqual(JUDGED_TOOL_UNAVAILABLE_LABEL, row[2])
         self.assertFalse(info["Online checks"])
         self.assertEqual("", err)
 
@@ -229,7 +230,7 @@ class PipelineTest(test_cli.CliCase):
     def test_online_lookup_fails_falls_back_with_note(self):
         self.tools.answers[NPM] = NPM_FAILURE
         row, info, err = self.build("--online")
-        self.assertEqual(TYPE_JUDGED_TOOL_UNAVAILABLE, row[2])
+        self.assertEqual(JUDGED_TOOL_UNAVAILABLE_LABEL, row[2])
         self.assertFalse(info["Online checks"])
         self.assertIn("quality-score: note: ", err)
         self.assertIn("FetchError: request failed", err)

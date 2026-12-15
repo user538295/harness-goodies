@@ -11,8 +11,9 @@ import unittest
 
 from openpyxl import load_workbook
 
-from scoring.aggregate import TYPE_JUDGED_TOOL_UNAVAILABLE, TYPE_MEASURED
+from scoring.aggregate import TYPE_MEASURED
 from scoring.rubric import MEASURED, load as load_rubric
+from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests.support import RUBRIC_PATH, make_files
 from tests.test_cli import ENTRY, tree_hash
 from tests.test_e2e_profiles import write_canned_results
@@ -96,7 +97,7 @@ class OfflineDefaultTest(LookupCase):
         self.assertNotIn(TOOL_ID, info["Tools ran"] or "")
         self.assertEqual([], self.npm_calls())  # the package tool was never started, so the package list went nowhere
         for item in items:
-            self.assertEqual(TYPE_JUDGED_TOOL_UNAVAILABLE, rows[item][SCORES_TYPE], item)
+            self.assertEqual(JUDGED_TOOL_UNAVAILABLE_LABEL, rows[item][SCORES_TYPE], item)
 
 
 class OptInLookupTest(LookupCase):
@@ -116,7 +117,7 @@ class OptInLookupTest(LookupCase):
         rows, info, err = self.pipeline(ONLINE_OPTION)
         self.assertFalse(info["Online checks"])
         for item in lookup_items():
-            self.assertEqual(TYPE_JUDGED_TOOL_UNAVAILABLE, rows[item][SCORES_TYPE], item)
+            self.assertEqual(JUDGED_TOOL_UNAVAILABLE_LABEL, rows[item][SCORES_TYPE], item)
         self.assertIn(NOTE_PREFIX, err)
         self.assertIn("registry unreachable", err)
 

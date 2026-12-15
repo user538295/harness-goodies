@@ -14,7 +14,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-from scoring.aggregate import NOT_APPLICABLE, SCORED, ScoreRow, Summary, scored_text
+from scoring.aggregate import NOT_APPLICABLE, SCORED, TYPE_JUDGED_TOOL_UNAVAILABLE, ScoreRow, Summary, scored_text
 from scoring.errors import OutputError
 from scoring.rubric import Rubric
 from scoring.xlsx_cache import FULL_CALC_ON_LOAD, inject_cached_values
@@ -26,6 +26,8 @@ SCORES_HEADER = ("ID", "Area", "Type", "Extra", "Status", "Score", "Matched anch
 RUBRIC_HEADER = ("ID", "Area", "Type", "Extra", "Applies to", "Score 1", "Score 3", "Score 5")
 RUN_INFO_HEADER = ("Field", "Value")
 OVERALL_LABEL = "Overall"
+JUDGED_TOOL_UNAVAILABLE_LABEL = "judged (tool unavailable)"
+TYPE_LABELS = {TYPE_JUDGED_TOOL_UNAVAILABLE: JUDGED_TOOL_UNAVAILABLE_LABEL}  # the row types the workbook shows differently from their internal value
 SCORES_AREA_COLUMN, SCORES_STATUS_COLUMN, SCORES_SCORE_COLUMN = "B", "E", "F"
 FIRST_DATA_ROW = 2
 LIST_SEPARATOR = ", "
@@ -114,7 +116,7 @@ def _scores_range(column):
 def _write_scores(sheet, rows):
     _header(sheet, SCORES_HEADER)
     for index, row in enumerate(rows, start=FIRST_DATA_ROW):
-        _put(sheet, index, (row.itemId, row.area, row.type, YES if row.extra else NO, row.status, row.score, row.matchedAnchor or "",
+        _put(sheet, index, (row.itemId, row.area, TYPE_LABELS.get(row.type, row.type), YES if row.extra else NO, row.status, row.score, row.matchedAnchor or "",
                             row.evidence, row.rationale))
 
 

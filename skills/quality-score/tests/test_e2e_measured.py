@@ -12,8 +12,9 @@ import tempfile
 
 from openpyxl import load_workbook
 
-from scoring.aggregate import TYPE_JUDGED_TOOL_UNAVAILABLE, TYPE_MEASURED
+from scoring.aggregate import TYPE_MEASURED
 from scoring.rubric import MEASURED
+from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests.support import make_files
 from tests.test_cli import ENTRY, tree_hash
 from tests.test_e2e_profiles import SCORE, SCORES_ID, SCORES_STATUS, ProfileCase, write_canned_results
@@ -107,7 +108,7 @@ class MeasuredFixtureTest(MeasuredCase):
         self.assertEqual("app/util.py:5 two (CCN 16)", complexity[SCORES_EVIDENCE])
         self.assertEqual({COVERAGE_ITEM, COMPLEXITY_ITEM}, {item_id for item_id, row in rows.items() if row[SCORES_TYPE] == TYPE_MEASURED})
         for item_id in self.measured_ids() - {COVERAGE_ITEM, COMPLEXITY_ITEM}:  # every other measured item still has a judged score
-            self.assertEqual((TYPE_JUDGED_TOOL_UNAVAILABLE, SCORE), (rows[item_id][SCORES_TYPE], rows[item_id][SCORES_SCORE]), item_id)
+            self.assertEqual((JUDGED_TOOL_UNAVAILABLE_LABEL, SCORE), (rows[item_id][SCORES_TYPE], rows[item_id][SCORES_SCORE]), item_id)
         self.assertEqual(["complexity " + COMPLEXITY_VERSION, "coverage report"], sorted(self.run_info(workbook)["Tools ran"].split(", ")))
 
 
@@ -117,7 +118,7 @@ class FallbackFixtureTest(MeasuredCase):
         workbook, score_line, err = self.pipeline(FIXTURE, [nothing_installed])  # S6, S8: no tool on PATH and no coverage report
         self.assertEqual("", err)
         rows = self.rows(workbook)
-        self.assertEqual(self.measured_ids(), {item_id for item_id, row in rows.items() if row[SCORES_TYPE] == TYPE_JUDGED_TOOL_UNAVAILABLE})
+        self.assertEqual(self.measured_ids(), {item_id for item_id, row in rows.items() if row[SCORES_TYPE] == JUDGED_TOOL_UNAVAILABLE_LABEL})
         for item_id in self.measured_ids():  # judged with evidence, not left unscored
             row = rows[item_id]
             self.assertEqual((STATUS_SCORED, SCORE), (row[SCORES_STATUS], row[SCORES_SCORE]), item_id)
@@ -134,7 +135,7 @@ class NonGitFixtureTest(MeasuredCase):
         self.assertFalse(os.path.exists(os.path.join(self.project, ".git")))
         self.assertEqual("", err)
         history = self.rows(workbook)[HISTORY_ITEM]
-        self.assertEqual((TYPE_JUDGED_TOOL_UNAVAILABLE, STATUS_SCORED, SCORE), (history[SCORES_TYPE], history[SCORES_STATUS], history[SCORES_SCORE]))
+        self.assertEqual((JUDGED_TOOL_UNAVAILABLE_LABEL, STATUS_SCORED, SCORE), (history[SCORES_TYPE], history[SCORES_STATUS], history[SCORES_SCORE]))
         self.assertEqual("n/a", self.run_info(workbook)["Commit"])
         self.assertNotIn("git-history", self.run_info(workbook)["Tools ran"] or "")
         self.assertEqual("overall score: %.1f" % SCORE, score_line)

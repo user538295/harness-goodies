@@ -8,7 +8,7 @@ from datetime import datetime
 from openpyxl import Workbook, load_workbook
 
 from scoring import rubric as rubric_module
-from scoring.aggregate import NOT_APPLICABLE, build_rows, summarize
+from scoring.aggregate import NOT_APPLICABLE, TYPE_JUDGED_TOOL_UNAVAILABLE, build_rows, summarize
 from scoring.errors import OutputError
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult
 from scoring.xlsx_cache import inject_cached_values
@@ -136,6 +136,24 @@ class WorkbookTest(FolderTestCase):
         self.assertIn("COUNTIFS(Scores!$B:$B,A2", summary["C2"].value)
         with zipfile.ZipFile(os.path.join(self.folder, os.listdir(self.folder)[0])) as archive:
             self.assertIn('fullCalcOnLoad="1"', archive.read("xl/workbook.xml").decode("utf-8"))
+
+    def test_scores_sheet_types_tool_unavailable_rows_with_the_display_label(self):
+        data = make_input()
+        by_id = {row.itemId: row for row in data.rows}
+        unavailable = {item_id for item_id, row in by_id.items() if row.type == TYPE_JUDGED_TOOL_UNAVAILABLE}
+        self.assertTrue(unavailable)  # the shipped rubric has measured items with no tool result
+        scores = load_workbook(write(data, self.folder))["Scores"]
+        types = {scores.cell(row=r, column=1).value: scores.cell(row=r, column=3).value for r in range(2, scores.max_row + 1)}
+        self.assertEqual({"judged (tool unavailable)"}, {types[item_id] for item_id in unavailable})
+        self.assertLessEqual(set(types.values()) - {"judged (tool unavailable)"}, {"measured", "judged"})
+        for item_id in set(types) - unavailable:
+            self.assertEqual(by_id[item_id].type, types[item_id])
+
+    def test_rubric_sheet_types_are_the_item_types(self):
+        data = make_input()
+        rubric_sheet = load_workbook(write(data, self.folder))["Rubric"]
+        self.assertEqual([item.type for item in data.rubric.items],
+                         [rubric_sheet.cell(row=r, column=3).value for r in range(2, rubric_sheet.max_row + 1)])
 
     def test_workbook_scored_total_and_overall_match_scores_sheet(self):
         data = make_input()
