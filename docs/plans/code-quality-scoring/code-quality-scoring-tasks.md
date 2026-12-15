@@ -409,7 +409,7 @@ flowchart LR
         - #unit_test — `test_extras8to12_every_item_tagged_extra_with_anchors` — each item is tagged "extra" and has three anchors
         - #unit_test — `test_ai_slop_item_typed_judged_with_measured_signals` — the AI slop item is judged and receives duplication, unresolvable-import and stub signals
         - #integration_test — `test_privacy_item_not_applicable_without_personal_data` — N/A end to end
-- [ ] **BE-21** — Run option that switches the extra items off: not scored, not counted in "scored X of Y" #backend-role
+- [x] **BE-21** — Run option that switches the extra items off: not scored, not counted in "scored X of Y" #backend-role
     - Use Case · 3.0h
     - needs BE-5, BE-19 · completes S21
     - Tests

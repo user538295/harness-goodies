@@ -1,7 +1,8 @@
 """The command line of `quality_score.py`: `detect [PATH]`, `plan [PATH]`, `validate --work-dir DIR RESULT...` and
 `build --work-dir DIR RESULT... [--rescore RESULT...] [--online] [--findings REPORT] [--ocr]`; `--online` is the opt-in for online
 dependency lookups, `--findings` names a saved clean-code-review report and `--ocr` runs `ocr scan` on the project: the two optional evidence
-sources, neither of which is touched unless asked for."""
+sources, neither of which is touched unless asked for. `plan [PATH] [--no-extras]` switches the extra items off for the whole run: the work
+folder remembers it, so `validate` and `build` follow without being told again."""
 from dataclasses import dataclass
 from typing import Tuple
 
@@ -11,9 +12,10 @@ RESCORE_OPTION = "--rescore"
 ONLINE_OPTION = "--online"
 FINDINGS_OPTION = "--findings"
 OCR_OPTION = "--ocr"
+NO_EXTRAS_OPTION = "--no-extras"
 PATH_COMMANDS = ("detect", "plan")
 RESULT_COMMANDS = ("validate", "build")
-USAGE = ("usage: quality_score.py detect [PATH] | plan [PATH] | validate --work-dir DIR RESULT.json... | "
+USAGE = ("usage: quality_score.py detect [PATH] | plan [PATH] [--no-extras] | validate --work-dir DIR RESULT.json... | "
          "build --work-dir DIR RESULT.json... [--rescore RESULT.json...] [--online] [--findings REPORT.txt] [--ocr]")
 
 
@@ -31,12 +33,19 @@ class Invocation:
     online: bool = False
     findings: str = ""
     ocr: bool = False
+    no_extras: bool = False
 
 
 def parse(argv) -> Invocation:
     if not argv or argv[0] not in PATH_COMMANDS + RESULT_COMMANDS:
         raise ArgumentError(USAGE)
     command, rest = argv[0], list(argv[1:])
+    if command == "plan":
+        no_extras = NO_EXTRAS_OPTION in rest
+        paths = [word for word in rest if word != NO_EXTRAS_OPTION]
+        if len(paths) > 1 or (paths and paths[0].startswith("--")):
+            raise ArgumentError(USAGE)
+        return Invocation(command, paths[0] if paths else CURRENT_FOLDER, no_extras=no_extras)
     if command in PATH_COMMANDS:
         if len(rest) > 1 or (rest and rest[0].startswith("--")):
             raise ArgumentError(USAGE)

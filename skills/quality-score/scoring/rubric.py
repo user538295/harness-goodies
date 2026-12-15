@@ -75,6 +75,14 @@ class Rubric:
     items: Tuple[RubricItem, ...]
     evidence_rules: Dict[str, Dict[str, str]] = field(default_factory=dict)  # source -> source rule id (or `prefix*`) -> item id
 
+    def without_extras(self) -> "Rubric":
+        """The rubric of a run with the extra items switched off: the core items only (every area stays), and only the evidence rules that
+        map to a core item."""
+        items = tuple(item for item in self.items if not item.extra)
+        kept = {item.id for item in items}
+        rules = {source: {rule: target for rule, target in mapping.items() if target in kept} for source, mapping in self.evidence_rules.items()}
+        return Rubric(self.version, self.areas, items, rules)
+
 
 def applies(item, layers):
     """Whether `item` applies to a project with `layers`: test items always do, others when appliesTo is always or its layer is present."""

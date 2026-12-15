@@ -50,16 +50,22 @@ def _detect(invocation, environment, skill_dir):
     return _json(workdir.profile_document(detect(_project(invocation, environment), environment))), []
 
 
+def _run_rubric(path, extras):
+    rubric = rubric_module.load(path)
+    return rubric if extras else rubric.without_extras()
+
+
 def _plan(invocation, environment, skill_dir):
     project = _project(invocation, environment)
     source = os.path.join(skill_dir, RUBRIC_FILE)
-    rubric = rubric_module.load(source)
+    extras = not invocation.no_extras
+    rubric = _run_rubric(source, extras)
     profile = detect(project, environment)
     plan = judge_prompts.plan_slices(project)
     work_dir = environment.make_work_dir()
     signals = gather(rubric, profile.layers, project, environment) if plan.slices else {}
     prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project, signals=signals) for part in plan.slices}
-    workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source), source, prompts)
+    workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source, extras), source, prompts)
     slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
     warning = run_info.warn(profile)
     return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files)}), [warning.message] if warning else []
@@ -96,7 +102,7 @@ def _notes(shortfalls, skipped):
 def _build(invocation, environment, skill_dir):
     from scoring.xlsx_writer import RunInfo, WorkbookInput, write
     run_plan = workdir.load(invocation.work_dir)
-    rubric = rubric_module.load(run_plan.rubric_path)
+    rubric = _run_rubric(run_plan.rubric_path, run_plan.extras)
     results = [_read_result(path) for path in invocation.results + invocation.rescores]
     merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
     profile = run_plan.profile
