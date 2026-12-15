@@ -171,7 +171,7 @@ flowchart LR
         - #unit_test — `test_detect_languages_and_layers_from_file_tree` — languages and the UI, database, API, test layers come from the files
         - #unit_test — `test_detect_size_counts_files_lines_and_tokens` — size is files, lines and estimated tokens
         - #integration_test — `test_detect_git_and_non_git_project` — a git project has a commit, a plain folder has none and does not fail
-- [ ] **BE-3** — Judge slicing and prompts `scoring/judge_prompts.py`: every file of the codebase goes to exactly one slice; prompts are generated from the rubric #backend-role
+- [x] **BE-3** — Judge slicing and prompts `scoring/judge_prompts.py`: every file of the codebase goes to exactly one slice; prompts are generated from the rubric #backend-role
     - Use Case · 5.0h
     - needs BE-1, BE-2 · completes S16
     - Tests

@@ -78,24 +78,51 @@ def detect(project_path, environment):
         raise ProjectError("project path %s is not a folder" % project_path)
     languages, found = set(), set()
     files = lines = characters = 0
-    for folder, subfolders, names in os.walk(root):
-        subfolders[:] = [name for name in subfolders if _walkable(folder, name)]
+    for folder, name, counted in walk_text_files(root):
         parts = {part.lower() for part in os.path.relpath(folder, root).split(os.sep)}
-        for name in names:
-            counted = _count(os.path.join(folder, name))
-            if counted is None:
-                continue
-            files += 1
-            lines += counted[0]
-            characters += counted[1]
-            extension = os.path.splitext(name)[1].lower()
-            if extension in LANGUAGES:
-                languages.add(LANGUAGES[extension])
-            found.update(_layers_of(name, extension, parts))
+        files += 1
+        lines += counted[0]
+        characters += counted[1]
+        extension = os.path.splitext(name)[1].lower()
+        if extension in LANGUAGES:
+            languages.add(LANGUAGES[extension])
+        found.update(_layers_of(name, extension, parts))
     layers = Layers(ui="ui" in found, database="database" in found, api="api" in found, tests="tests" in found,
                     personal_data=False)
     return ProjectProfile(os.path.basename(root), _commit(root, environment), tuple(sorted(languages)), layers,
                           Size(files, lines, characters // CHARS_PER_TOKEN))
+
+
+def walk_text_files(root, skipped=None):
+    """Yields (folder, name, (lines, characters)) of every readable text file under `root`, skipping SKIPPED_FOLDERS and links.
+    The order is deterministic whatever the file system returns: folder by folder (a folder before its subfolders, folders
+    compared part by part), names sorted inside a folder. When `skipped` is a list, the paths (relative to `root`,
+    '/'-separated) of files and folders that exist but could not be read are appended to it, in the same order."""
+    found, unreadable = [], []
+    for folder, subfolders, names in os.walk(root, onerror=lambda error: unreadable.append(error.filename)):
+        subfolders[:] = [name for name in subfolders if _walkable(folder, name)]
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                counted = _count(path)
+            except OSError:
+                unreadable.append(path)
+                continue
+            if counted is not None:
+                found.append((_parts(root, folder), name, folder, counted))
+    for _, name, folder, counted in sorted(found, key=lambda entry: entry[:2]):
+        yield folder, name, counted
+    if skipped is not None:
+        skipped.extend(sorted(_relative(root, path) for path in unreadable))
+
+
+def _parts(root, folder):
+    relative = os.path.relpath(folder, root)
+    return () if relative == os.curdir else tuple(relative.split(os.sep))
+
+
+def _relative(root, path):
+    return os.path.relpath(path, root).replace(os.sep, "/")
 
 
 def _walkable(folder, name):
@@ -103,23 +130,21 @@ def _walkable(folder, name):
 
 
 def _count(path):
-    """(lines, characters) of a readable regular text file; None for a link, special, unreadable or binary file."""
-    try:
-        if not stat.S_ISREG(os.lstat(path).st_mode):
-            return None
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        newlines = characters = 0
-        last = NEWLINE_BYTE
-        with open(path, "rb") as handle:
-            for chunk in iter(lambda: handle.read(CHUNK_BYTES), b""):
-                if NULL_BYTE in chunk:
-                    return None
-                newlines += chunk.count(NEWLINE_BYTE)
-                characters += len(decoder.decode(chunk))
-                last = chunk[-1:]
-        characters += len(decoder.decode(b"", final=True))
-    except OSError:
+    """(lines, characters) of a readable regular text file; None for a link, special or binary file. Raises OSError when
+    the file cannot be read."""
+    if not stat.S_ISREG(os.lstat(path).st_mode):
         return None
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    newlines = characters = 0
+    last = NEWLINE_BYTE
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(CHUNK_BYTES), b""):
+            if NULL_BYTE in chunk:
+                return None
+            newlines += chunk.count(NEWLINE_BYTE)
+            characters += len(decoder.decode(chunk))
+            last = chunk[-1:]
+    characters += len(decoder.decode(b"", final=True))
     return newlines + (last != NEWLINE_BYTE), characters
 
 
