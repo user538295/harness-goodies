@@ -195,7 +195,7 @@ flowchart LR
         - #unit_test — `test_area_average_ignores_unscored_rows` — unscored and N/A rows are left out of the average
         - #unit_test — `test_overall_is_mean_of_area_averages` — areas with different item counts weigh the same
         - #unit_test — `test_scored_of_total_counts_unscored_as_not_scored` — the "scored X of Y" text matches the rows
-- [ ] **BE-6** — xlsx writer `scoring/xlsx_writer.py` and cached values `scoring/xlsx_cache.py` (extracted from `inject_cached_values` in [build_xlsx.py](../../../skills/clean-code-review/measurement/build_xlsx.py), extended to text results with XML escaping): sheets Summary, Scores, Rubric, Run Info with live formulas; file name with a time suffix on a clash #backend-role
+- [x] **BE-6** — xlsx writer `scoring/xlsx_writer.py` and cached values `scoring/xlsx_cache.py` (extracted from `inject_cached_values` in [build_xlsx.py](../../../skills/clean-code-review/measurement/build_xlsx.py), extended to text results with XML escaping): sheets Summary, Scores, Rubric, Run Info with live formulas; file name with a time suffix on a clash #backend-role
     - Interface Adapter · 8.0h
     - needs BE-1, BE-2, BE-5 · completes C6, S25, S26
     - Tests

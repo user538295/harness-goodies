@@ -11,3 +11,7 @@ class ProjectError(Exception):
 
 class JudgmentError(Exception):
     """A judging agent's result is not valid JSON of the C5 shape."""
+
+
+class OutputError(Exception):
+    """The output folder cannot be created or written to (not writable, or a file is in its place)."""
