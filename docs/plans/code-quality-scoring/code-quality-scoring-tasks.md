@@ -320,7 +320,7 @@ flowchart LR
 
 ### Phase 5 · Add findings from clean-code-review and open-code-review as evidence *(optional sources enrich the evidence; both run on the project's files, never on commits; the run is the same without them)*
 
-- [ ] **BE-14** — Evidence ingestion `scoring/evidence.py`: read clean-code-review findings (finding-line format of [synthesizer.md](../../../skills/clean-code-review/synthesizer.md)) and `ocr scan` output (`--format json`, whole project by default), map to rubric item IDs (the rule-to-item map lives in the rubric data and each rubric-content task, BE-16–BE-20, extends it for its items), report a failed or absent source #backend-role
+- [x] **BE-14** — Evidence ingestion `scoring/evidence.py`: read clean-code-review findings (finding-line format of [synthesizer.md](../../../skills/clean-code-review/synthesizer.md)) and `ocr scan` output (`--format json`, whole project by default), map to rubric item IDs (the rule-to-item map lives in the rubric data and each rubric-content task, BE-16–BE-20, extends it for its items), report a failed or absent source #backend-role
     - Interface Adapter · 8.0h
     - needs BE-1, BE-7 · completes C4, S9, S10, S11, S12
     - Tests
