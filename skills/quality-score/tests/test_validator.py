@@ -6,7 +6,7 @@ import unittest
 
 from scoring.errors import JudgmentError
 from scoring.judge_prompts import Slice, SlicePlan, plan_slices
-from scoring.validator import (EvidenceRef, JudgedScore, JudgmentMerger, SliceResult, UNSCORED_RATIONALE,
+from scoring.validator import (EvidenceRef, JudgedScore, JudgmentMerger, SliceResult, UNSCORED_RATIONALE, find_shortfalls,
                                parse_slice_result, validate)
 
 ANCHOR = "Fine."
@@ -165,6 +165,15 @@ class MergeTest(ProjectTestCase):
         self.assertEqual({row.itemId for row in merged.scores}, {"one", "two"})
         with self.assertRaises(JudgmentError):
             parse_slice_result("{not json")  # a slice with bad JSON never yields a result
+
+    def test_shortfalls_count_a_file_read_in_any_result_of_the_slice(self):
+        plan = SlicePlan((Slice("slice-1", ("a.py", "b.py", "c.py"), 1), Slice("slice-2", ("d.py",), 1)))
+        first = slice_of([], assigned=("a.py", "b.py", "c.py"), read=("a.py",))
+        again = slice_of([], assigned=("b.py",), read=("b.py",))
+        self.assertEqual([("slice-1", ("b.py", "c.py")), ("slice-2", ("d.py",))],
+                         [(s.sliceId, s.unreadFiles) for s in find_shortfalls(plan, [first])])
+        self.assertEqual([("slice-1", ("c.py",)), ("slice-2", ("d.py",))],
+                         [(s.sliceId, s.unreadFiles) for s in find_shortfalls(plan, [first, again])])
 
     def test_validate_against_real_tree_on_disk(self):
         result = parse_slice_result(answer_text(answer("i1", evidence=[{"file": "src/b.py", "line": 1}]),

@@ -17,6 +17,7 @@ MEASURE_HEADING = re.compile(r"^#{2,3} Measured items", re.MULTILINE)
 SOURCES_STEP = re.compile(r"^#{2,3} Optional evidence sources[^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 ONLINE_STEP = re.compile(r"^#{2,3} Online dependency lookups[^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 USAGE_BLOCK = re.compile(r"^## Usage\n(?P<body>.*?)(?=^## )", re.DOTALL | re.MULTILINE)
+VALIDATE_STEP = re.compile(r"^## Step 3 [^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 JUDGE_STEP = re.compile(r"^## Step 2 [^\n]*\n(?P<body>.*?)(?=^#{2,3} |\Z)", re.DOTALL | re.MULTILINE)
 NO_PROJECT_CODE = re.compile(r"never (?:runs|executes) (?:the project's own code|project code)", re.IGNORECASE)
 QUESTION_WORDING = re.compile(r"ask the user|\bconfirm|wait for (?:the user|approval|confirmation)|ask for approval|AskUserQuestion",
@@ -94,6 +95,22 @@ class SkillDocTest(unittest.TestCase):
         self.assertNotRegex(USAGE_BLOCK.search(text).group("body"), r"(?i)makes? no network call")
         self.assertNotRegex(ONLINE_STEP.search(text).group("body"), r"(?i)the run is offline")
         self.assertRegex(text, r"(?i)every readable text file[^.]*`\.env`[^.]*model provider")
+
+    def test_skill_doc_names_the_folders_that_are_never_read(self):
+        text = skill_text()
+        self.assertRegex(text, r"(?is)are not read:.{0,200}`node_modules`.{0,200}`SKIPPED_FOLDERS`")
+
+    def test_skill_doc_has_judges_use_read_only_tools_where_the_host_allows(self):
+        body = JUDGE_STEP.search(skill_text()).group("body")
+        self.assertRegex(body, r"(?i)read-only tools")
+        self.assertRegex(body, r"(?i)instructions? (?:written )?in (?:a|the project's) files?")
+
+    def test_skill_doc_sends_a_slice_back_when_files_were_not_read(self):
+        body = VALIDATE_STEP.search(skill_text()).group("body")
+        self.assertIn("`unreadFiles`", body)
+        self.assertRegex(body, r"(?i)unread files[^.]*(?:again|re-?read)|(?:again|re-?read)[^.]*unread files")
+        self.assertRegex(body, r"(?i)at most two rounds")
+        self.assertEqual([], QUESTION_WORDING.findall(body))
 
     def test_skill_doc_names_the_python_it_needs(self):
         self.assertRegex(skill_text(), r"needs Python 3\.9 or newer")

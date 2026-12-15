@@ -13,7 +13,7 @@ from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
 from scoring.evidence import EvidenceIngester, attach, never_run, note_lines, run_info_facts
 from scoring.rubric import not_applicable_ids
 from scoring.signals import gather
-from scoring.validator import JudgmentMerger, parse_slice_result, validate
+from scoring.validator import JudgmentMerger, find_shortfalls, parse_slice_result, validate
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
@@ -83,11 +83,11 @@ def _read_result(path):
 
 def _validate(invocation, environment, skill_dir):
     run_plan = workdir.load(invocation.work_dir)
-    report = []
-    for path in invocation.results:
-        result = _read_result(path)
-        report.append({"sliceId": result.sliceId,
-                       "rescore": [{"itemId": item.itemId, "reason": item.reason} for item in validate(run_plan.project_path, result)]})
+    results = [_read_result(path) for path in invocation.results]
+    unread = {shortfall.sliceId: list(shortfall.unreadFiles) for shortfall in find_shortfalls(run_plan.slice_plan, results)}
+    report = [{"sliceId": result.sliceId,
+               "rescore": [{"itemId": item.itemId, "reason": item.reason} for item in validate(run_plan.project_path, result)],
+               "unreadFiles": unread.get(result.sliceId, [])} for result in results]
     return _json(report), []
 
 

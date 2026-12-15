@@ -88,6 +88,26 @@ class CliCase(unittest.TestCase):
             paths.append(path)
         return paths
 
+    def test_validate_lists_assigned_files_the_judge_did_not_read(self):
+        plan = self.plan()
+        [path] = self.write_results(plan, self.cwd)
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+        document["filesRead"] = document["filesRead"][:1]
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(document, handle)
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], path])
+        self.assertEqual((0, ""), (code, err))
+        [report] = json.loads(out)
+        self.assertEqual(plan["slices"][0]["files"][1:], report["unreadFiles"])
+
+    def test_validate_lists_no_unread_files_when_every_assigned_file_was_read(self):
+        plan = self.plan()
+        paths = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"]] + paths)
+        self.assertEqual((0, ""), (code, err))
+        self.assertEqual([[]], [entry["unreadFiles"] for entry in json.loads(out)])
+
 
 class FlowTest(CliCase):
     def test_detect_defaults_to_current_folder(self):

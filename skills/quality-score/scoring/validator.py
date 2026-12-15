@@ -199,19 +199,21 @@ class JudgmentMerger:
                     answers[result.sliceId] = item
         rows = tuple(_combine(item_id, [(slice_id, answers[slice_id]) for slice_id in sorted(answers, key=self._slice_key)])
                      for item_id, answers in valid.items())
-        return MergeResult(rows, self._shortfalls(results))
+        return MergeResult(rows, find_shortfalls(self._plan, results))
 
     def _slice_key(self, slice_id: str):
         return self._order.get(slice_id, len(self._order)), slice_id
 
-    def _shortfalls(self, results: List[SliceResult]) -> Tuple[Shortfall, ...]:
-        read: Dict[str, set] = {}
-        for result in results:
-            read.setdefault(result.sliceId, set()).update(result.filesRead)
-        shortfalls = []
-        for part in self._plan.slices:
-            seen = read.get(part.id, set())
-            unread = tuple(path for path in part.files if path not in seen)
-            if unread:
-                shortfalls.append(Shortfall(part.id, unread))
-        return tuple(shortfalls)
+
+def find_shortfalls(slice_plan: SlicePlan, results: Iterable[SliceResult]) -> Tuple[Shortfall, ...]:
+    """The slices of the plan with assigned files that no result of that slice lists as read (a slice without any result has all of them)."""
+    read: Dict[str, set] = {}
+    for result in results:
+        read.setdefault(result.sliceId, set()).update(result.filesRead)
+    shortfalls = []
+    for part in slice_plan.slices:
+        seen = read.get(part.id, set())
+        unread = tuple(path for path in part.files if path not in seen)
+        if unread:
+            shortfalls.append(Shortfall(part.id, unread))
+    return tuple(shortfalls)
