@@ -1,9 +1,11 @@
 """Everything a run takes from the machine. Each argument defaults to the real thing and is a test injection point: `run` is the
 one process runner behind git and the measuring tools; `which` finds a measuring tool on PATH; `import_module` is the probe for `openpyxl`; `make_work_dir` creates the
-run's working folder outside the project."""
+run's working folder outside the project. A tool that runs longer than TOOL_TIMEOUT_SECONDS is stopped with everything it started, so an
+unattended run always ends."""
 import importlib
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,8 @@ from typing import NamedTuple
 
 WORK_DIR_PREFIX = "quality-score-"
 NOT_STARTED_CODE = 127  # the shell's "command not found"
+TIMED_OUT_CODE = 124  # the exit code of GNU `timeout`
+TOOL_TIMEOUT_SECONDS = 20 * 60  # longer than the 15 minutes `ocr scan` gives itself (its --timeout default), far above any local analyzer
 
 
 class ProcessResult(NamedTuple):
@@ -20,14 +24,32 @@ class ProcessResult(NamedTuple):
     stderr: str
 
 
-def run_process(argv, cwd):
-    """Runs `argv` in `cwd` and returns its exit code and text output; a program that cannot start is a NOT_STARTED_CODE result."""
+def _stop(process):
+    """Kills the tool and every process it started (the tool leads its own session; where there are no process groups, the tool alone)."""
     try:
-        completed = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                   stdin=subprocess.DEVNULL)
+        if hasattr(os, "killpg"):
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except ProcessLookupError:
+        pass  # it ended by itself just now
+
+
+def run_process(argv, cwd, timeout=TOOL_TIMEOUT_SECONDS):
+    """Runs `argv` in `cwd` and returns its exit code and text output; a program that cannot start is a NOT_STARTED_CODE result and one
+    that runs past `timeout` seconds is stopped and a TIMED_OUT_CODE result."""
+    try:
+        process = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+                                   encoding="utf-8", errors="replace", start_new_session=True)
     except OSError as error:
         return ProcessResult(NOT_STARTED_CODE, "", str(error))
-    return ProcessResult(completed.returncode, completed.stdout, completed.stderr)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _stop(process)
+        process.communicate()
+        return ProcessResult(TIMED_OUT_CODE, "", "timed out after %d seconds" % timeout)
+    return ProcessResult(process.returncode, stdout, stderr)
 
 
 class Environment:
