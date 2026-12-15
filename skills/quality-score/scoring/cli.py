@@ -111,7 +111,8 @@ def _build(invocation, environment, skill_dir):
     files_read = len(assigned.intersection(relative_path(name, run_plan.project_path) for result in results for name in result.filesRead))
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
                    workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read,
-                   run_info.size_facts(profile) + run_info.left_out_facts(run_plan.slice_plan),
+                   run_info.size_facts(profile) + run_info.left_out_facts(run_plan.slice_plan)
+                   + run_info.extras_facts(run_plan.extras),
                    run_info_facts(evidence), item_facts(rows))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall

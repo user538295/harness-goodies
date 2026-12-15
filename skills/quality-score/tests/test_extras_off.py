@@ -111,6 +111,12 @@ class ExtrasOffRunTest(CliCase):
         _, on = self.run_pipeline()
         self.assertEqual("scored %d of %d" % (len(everywhere), len(everywhere)), self.scored_text(on))
 
+    def test_run_info_says_whether_the_extra_items_were_scored(self):
+        """Two workbooks of one project differ by the extras: Run Info must say which one a workbook is."""
+        facts = lambda workbook: {row[0]: row[1] for row in workbook["Run Info"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual("switched off", facts(self.run_pipeline("--no-extras")[1])["Extra items"])
+        self.assertEqual("scored", facts(self.run_pipeline()[1])["Extra items"])
+
 
 if __name__ == "__main__":
     unittest.main()

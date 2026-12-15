@@ -9,6 +9,7 @@ LARGE_PROJECT_FILES = 2000
 LARGE_PROJECT_TOKENS = 1_000_000  # judge agents read every file, so the estimated tokens are the cost driver
 FILES_FACT, LINES_FACT, TOKENS_FACT = "Project files", "Project lines", "Estimated tokens"
 GENERATED_FACT, SKIPPED_FOLDERS_FACT = "Generated files left out", "Skipped folders"
+EXTRAS_FACT, EXTRAS_SCORED, EXTRAS_OFF = "Extra items", "scored", "switched off"
 FOLDER_SEPARATOR = ", "
 GENERATED_NOTE_LIMIT = 10  # generated files named in the note; Run Info counts them all
 WARNING_TEMPLATE = ("this project is large (%d files, %d lines, about %d tokens): reading every file takes long and costs "
@@ -38,6 +39,11 @@ def size_facts(profile) -> Tuple[Tuple[str, int], ...]:
 def left_out_facts(slice_plan) -> Tuple[Tuple[str, Union[int, str]], ...]:
     """What the judges did not read by design, as Run Info rows: the generated files of this project and the folder names skipped everywhere."""
     return (GENERATED_FACT, len(slice_plan.generated_files)), (SKIPPED_FOLDERS_FACT, FOLDER_SEPARATOR.join(sorted(SKIPPED_FOLDERS)))
+
+
+def extras_facts(extras: bool) -> Tuple[Tuple[str, str], ...]:
+    """The Run Info row that tells a workbook with the extra items from one without them (`plan --no-extras`)."""
+    return ((EXTRAS_FACT, EXTRAS_SCORED if extras else EXTRAS_OFF),)
 
 
 def generated_files_note(generated: Sequence[str]) -> str:
