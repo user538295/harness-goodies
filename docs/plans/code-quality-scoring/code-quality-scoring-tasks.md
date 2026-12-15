@@ -179,7 +179,7 @@ flowchart LR
         - #unit_test — `test_slices_are_deterministic` — the same tree gives the same slices
         - #unit_test — `test_prompt_lists_every_applicable_item_with_anchors` — a prompt holds each item and its 1/3/5 sentences
         - #integration_test — `test_slice_plan_on_fixture_tree` — a fixture tree yields a plan whose assigned files equal the tree
-- [ ] **BE-4** — Evidence validator and merge `scoring/validator.py`: a score needs a real `file:line` inside the project; invalid items are re-scored once; items still invalid become unscored; short slices are reported #backend-role
+- [x] **BE-4** — Evidence validator and merge `scoring/validator.py`: a score needs a real `file:line` inside the project; invalid items are re-scored once; items still invalid become unscored; short slices are reported #backend-role
     - Use Case · 5.0h
     - needs BE-1 · completes C5, S13, S14, S15, S17
     - Tests

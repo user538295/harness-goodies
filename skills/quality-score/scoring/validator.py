@@ -1,0 +1,217 @@
+"""Evidence validator and merge (contract C5). A score needs a matched anchor and at least one reference to a real file inside the project at a line within
+the file; an item with a defect goes back for one re-score and, when still invalid, becomes an unscored row. Slices that read fewer files than the slice plan
+assigned, or failed, are reported as shortfalls."""
+import json
+import os
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from scoring.errors import JudgmentError
+from scoring.judge_prompts import SlicePlan
+
+MIN_SCORE = 1
+MAX_SCORE = 5
+UNSCORED_RATIONALE = "unscored: no valid evidence"
+
+
+@dataclass(frozen=True)
+class EvidenceRef:
+    file: str
+    line: int
+
+
+@dataclass(frozen=True)
+class JudgedScore:
+    itemId: str
+    score: Optional[int]
+    notApplicable: bool
+    matchedAnchor: Optional[str]
+    evidence: Tuple[EvidenceRef, ...]
+    rationale: str
+
+
+@dataclass(frozen=True)
+class SliceResult:
+    sliceId: str
+    scores: Tuple[JudgedScore, ...]
+    assignedFiles: Tuple[str, ...]
+    filesRead: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Shortfall:
+    sliceId: str
+    unreadFiles: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MergeResult:
+    scores: Tuple[JudgedScore, ...]
+    shortfalls: Tuple[Shortfall, ...]
+
+
+@dataclass(frozen=True)
+class Rejection:
+    itemId: str
+    reason: str
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _fail(message: str):
+    raise JudgmentError(f"judge result: {message}")
+
+
+def _list_of(document: dict, key: str) -> list:
+    value = document.get(key)
+    if not isinstance(value, list):
+        _fail(f"{key!r} must be a list")
+    return value
+
+
+def _strings(document: dict, key: str) -> Tuple[str, ...]:
+    values = _list_of(document, key)
+    if not all(isinstance(v, str) for v in values):
+        _fail(f"{key!r} must hold strings")
+    return tuple(values)
+
+
+def _parse_score(raw) -> JudgedScore:
+    if not isinstance(raw, dict) or not isinstance(raw.get("itemId"), str):
+        _fail("each score needs a string 'itemId'")
+    item_id = raw["itemId"]
+    score, anchor = raw.get("score"), raw.get("matchedAnchor")
+    if score is not None and not _is_int(score):
+        _fail(f"{item_id!r} score must be an integer")
+    if anchor is not None and not isinstance(anchor, str):
+        _fail(f"{item_id!r} matchedAnchor must be a string")
+    if not isinstance(raw.get("notApplicable"), bool):
+        _fail(f"{item_id!r} needs a boolean 'notApplicable'")
+    refs = []
+    for ref in _list_of(raw, "evidence"):
+        if not isinstance(ref, dict) or not isinstance(ref.get("file"), str) or not _is_int(ref.get("line")):
+            _fail(f"{item_id!r} evidence needs a string 'file' and an integer 'line'")
+        refs.append(EvidenceRef(ref["file"], ref["line"]))
+    rationale = raw.get("rationale")
+    if not isinstance(rationale, str):
+        _fail(f"{item_id!r} needs a string 'rationale'")
+    return JudgedScore(item_id, score, raw["notApplicable"], anchor, tuple(refs), rationale)
+
+
+def parse_slice_result(text: str) -> SliceResult:
+    """Parse a judge's JSON answer; a malformed one raises a one-line JudgmentError."""
+    try:
+        document = json.loads(text)
+    except RecursionError:
+        _fail("JSON is nested too deeply")
+    except ValueError:
+        _fail("not valid JSON")
+    if not isinstance(document, dict) or not isinstance(document.get("sliceId"), str):
+        _fail("expected an object with a string 'sliceId'")
+    scores = tuple(_parse_score(raw) for raw in _list_of(document, "scores"))
+    return SliceResult(document["sliceId"], scores, _strings(document, "assignedFiles"), _strings(document, "filesRead"))
+
+
+class _Evidence:
+    """Checks evidence references against one project; line counts are read once per file."""
+
+    def __init__(self, project_path: str):
+        self.root = os.path.realpath(project_path)
+        self._lines: Dict[str, int] = {}
+
+    def _line_count(self, path: str) -> int:
+        if path not in self._lines:
+            with open(path, "rb") as handle:
+                data = handle.read()
+            self._lines[path] = data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
+        return self._lines[path]
+
+    def _ref_defect(self, ref: EvidenceRef) -> Optional[str]:
+        try:
+            path = os.path.realpath(os.path.join(self.root, ref.file))
+            if os.path.commonpath([self.root, path]) != self.root:
+                return f"{ref.file!r} is outside the project"
+            if not os.path.isfile(path):
+                return f"{ref.file!r} does not exist"
+            if not 1 <= ref.line <= self._line_count(path):
+                return f"{ref.file!r}:{ref.line} is outside the file"
+        except (ValueError, OSError):
+            return f"{ref.file!r} cannot be read"
+        return None
+
+    def defect(self, item: JudgedScore) -> Optional[str]:
+        if item.notApplicable:
+            return "notApplicable cannot come with a score" if item.score is not None else None
+        if item.score is None or not MIN_SCORE <= item.score <= MAX_SCORE:
+            return f"score must be {MIN_SCORE}-{MAX_SCORE}"
+        if not item.matchedAnchor or not item.matchedAnchor.strip():
+            return "no matched anchor"
+        if not item.evidence:
+            return "no evidence reference"
+        for ref in item.evidence:
+            defect = self._ref_defect(ref)
+            if defect:
+                return defect
+        return None
+
+
+def validate(project_path: str, result: SliceResult) -> List[Rejection]:
+    """The items of a slice result to send back for re-scoring."""
+    checker = _Evidence(project_path)
+    return [Rejection(item.itemId, defect) for item in result.scores if (defect := checker.defect(item))]
+
+
+def _round_half_up_mean(values: List[int]) -> int:
+    return (2 * sum(values) + len(values)) // (2 * len(values))
+
+
+def _combine(item_id: str, entries: List[Tuple[str, JudgedScore]]) -> JudgedScore:
+    """One row from the valid per-slice answers of an item (in slice order); no answer makes an unscored row."""
+    if not entries:
+        return JudgedScore(item_id, None, False, None, (), UNSCORED_RATIONALE)
+    evidence = tuple(dict.fromkeys(ref for _, item in entries for ref in item.evidence))
+    rationale = " | ".join(item.rationale for _, item in entries)
+    scored = [(slice_id, item) for slice_id, item in entries if not item.notApplicable]
+    if not scored:
+        return JudgedScore(item_id, None, True, None, evidence, rationale)
+    score = _round_half_up_mean([item.score for _, item in scored])
+    closest = min(scored, key=lambda entry: abs(entry[1].score - score))[1]
+    return JudgedScore(item_id, score, False, closest.matchedAnchor, evidence, rationale)
+
+
+class JudgmentMerger:
+    """Merges all judge attempts of a run (first pass and re-scores, in order) against the slice plan."""
+
+    def __init__(self, project_path: str, slice_plan: SlicePlan):
+        self._checker = _Evidence(project_path)
+        self._plan = slice_plan
+        self._order = {part.id: number for number, part in enumerate(slice_plan.slices)}
+
+    def merge(self, results: Iterable[SliceResult]) -> MergeResult:
+        results = list(results)
+        valid: Dict[str, Dict[str, JudgedScore]] = {}
+        for result in results:
+            for item in result.scores:
+                answers = valid.setdefault(item.itemId, {})
+                if not self._checker.defect(item):
+                    answers[result.sliceId] = item
+        rows = tuple(_combine(item_id, [(slice_id, answers[slice_id]) for slice_id in sorted(answers, key=self._slice_key)])
+                     for item_id, answers in valid.items())
+        return MergeResult(rows, self._shortfalls(results))
+
+    def _slice_key(self, slice_id: str):
+        return self._order.get(slice_id, len(self._order)), slice_id
+
+    def _shortfalls(self, results: List[SliceResult]) -> Tuple[Shortfall, ...]:
+        read: Dict[str, set] = {}
+        for result in results:
+            read.setdefault(result.sliceId, set()).update(result.filesRead)
+        shortfalls = []
+        for part in self._plan.slices:
+            seen = read.get(part.id, set())
+            unread = tuple(path for path in part.files if path not in seen)
+            if unread:
+                shortfalls.append(Shortfall(part.id, unread))
+        return tuple(shortfalls)
