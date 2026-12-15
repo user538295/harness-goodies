@@ -220,7 +220,7 @@ flowchart LR
         - #unit_test — `test_skill_doc_has_required_terms_and_no_question_wording` — command name, steps and closing message present; no "ask the user", "confirm" or "wait for approval" (pattern of [test_skill_doc.py](../../../skills/estimate/tests/test_skill_doc.py))
         - #unit_test — `test_skill_doc_frontmatter_is_portable_and_links_resolve` — only portable keys, every relative link resolves
         - #integration_test — `test_locator_finds_skill_in_five_harness_layouts` — the locator loop finds the skill in each fixture home (pattern of [test_locator.sh](../../../skills/estimate/tests/test_locator.sh))
-- [ ] **T-1** — Run the skill on a small fixture project and open the workbook: console output, workbook sheets, project unchanged, cached values in non-recalculating viewers, edit-and-recalculate in a spreadsheet app #tester-role
+- [x] **T-1** — Run the skill on a small fixture project and open the workbook: console output, workbook sheets, project unchanged, cached values in non-recalculating viewers, edit-and-recalculate in a spreadsheet app #tester-role
     - — · 4.0h
     - needs BE-7, FE-1 · completes S1, S2, S16, S25, S27, S33, S38
     - Tests
