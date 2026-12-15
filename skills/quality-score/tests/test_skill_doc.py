@@ -85,6 +85,19 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn("judged (tool unavailable)", body)
         self.assertEqual([], QUESTION_WORDING.findall(body))
 
+    def test_skill_doc_says_what_leaves_the_machine(self):
+        text = skill_text()
+        sources = SOURCES_STEP.search(text).group("body")
+        self.assertRegex(sources, r"(?i)ocr scan[^.]*(?:LLM|language model)[^.]*provider")
+        self.assertRegex(sources, r"(?i)project's (?:source )?files[^.]*provider|provider[^.]*project's (?:source )?files")
+        self.assertRegex(sources, r"(?i)cost[^.]*not capped|not capped[^.]*cost")
+        self.assertNotRegex(USAGE_BLOCK.search(text).group("body"), r"(?i)makes? no network call")
+        self.assertNotRegex(ONLINE_STEP.search(text).group("body"), r"(?i)the run is offline")
+        self.assertRegex(text, r"(?i)every readable text file[^.]*`\.env`[^.]*model provider")
+
+    def test_skill_doc_names_the_python_it_needs(self):
+        self.assertRegex(skill_text(), r"needs Python 3\.9 or newer")
+
     def test_skill_doc_names_extras_option(self):
         found = USAGE_BLOCK.search(skill_text())
         self.assertIsNotNone(found, "SKILL.md has no 'Usage' part")

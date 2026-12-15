@@ -7,7 +7,9 @@ description: Scores a whole project 1-5 on 12 core quality areas plus switchable
 
 Audits a project and writes one workbook with a 1-5 score per rubric item, the area averages and the overall score. The audited project's own files are never modified: working files live in a temporary folder outside the project, and the workbook is the only file a run adds. The run is unattended: no step asks the user anything, and the only output is warnings, notes, one-line errors, the workbook path and the overall score.
 
-`quality_score.py` needs Python 3 and `openpyxl` (`pip install openpyxl`); when `openpyxl` is missing the script prints one line saying so. Show that line and stop.
+Judging agents read every readable text file of the project, including a file such as `.env`: what the folder holds reaches the model provider of the judging agents, so a project whose folder keeps secrets is better audited from a copy without them.
+
+`quality_score.py` needs Python 3.9 or newer and `openpyxl` (`pip install openpyxl`); when `openpyxl` is missing the script prints one line saying so. Show that line and stop.
 
 ## Usage
 
@@ -15,7 +17,7 @@ Audits a project and writes one workbook with a 1-5 score per rubric item, the a
 
 - `PATH` is the project folder to audit. Without it, the current folder is audited.
 - The workbook `quality-score-<project>-<date>.xlsx` is written to the **current folder**, also when that folder is inside the audited project.
-- `--online` is the opt-in for online dependency lookups, see "Online dependency lookups (opt-in)" in Step 4. Without it the run makes no network call.
+- `--online` is the opt-in for online dependency lookups, see "Online dependency lookups (opt-in)" in Step 4. Without it no dependency lookup goes online.
 - `--no-extras` switches the extra items off for the whole run: they are not judged, not measured, not scored and not counted in "scored X of Y"; only the 12 core areas are scored. Pass it to `plan` only (Step 1): `plan` records it in the working folder and every later step follows it. Without it the extra items are scored.
 
 ## Step 0 — Locate the scripts
@@ -68,7 +70,7 @@ It writes the workbook to the current folder and prints its path and `overall sc
 Two optional sources add findings as extra `file:line` evidence on the rubric items they map to. Both look at the project's files as they are now, never on commits, and both are optional: the run is the same without them.
 
 - **clean-code-review**: when that skill is installed, run it on every file of the project before `build`, in the project folder, with the files of all slices from `plan` as its explicit file targets (whole files, not a diff). Save the report it prints, exactly as printed, to `<workDir>/clean-code-review.txt` and pass that file to `build` as `--findings`. Only its finding lines are read.
-- **open-code-review**: `build` runs `ocr scan --format json` itself on the whole project (the project's files, not a diff) when `--ocr` is given. Always pass `--ocr`; with `ocr` not installed nothing runs. You run nothing yourself for this source.
+- **open-code-review**: `build` runs `ocr scan --format json` itself on the whole project (the project's files, not a diff) when `--ocr` is given. Always pass `--ocr`; with `ocr` not installed nothing runs. You run nothing yourself for this source. `ocr scan` is an LLM review: it sends the project's files to the LLM provider that `ocr` is configured with, a different party from the judging agents' model, and the cost is not capped by this skill (a scan that runs past 20 minutes is stopped).
 
 A failed or absent source only adds a note and never stops the run. A source that is not installed is simply not run. When a source fails (clean-code-review ends with an error or `ocr scan` exits non-zero, for example for want of a configured provider), `build` or you pass on one `quality-score: note:` line naming the source and the reason, and the run continues with the evidence it has: for clean-code-review, leave `--findings` out. Run Info lists each source as `ran` or `not run`; both are normal outcomes.
 
@@ -80,7 +82,7 @@ When a measured item's tool is missing, or gives no number (for example no cover
 
 ### Online dependency lookups (opt-in)
 
-By default the run is offline: no network call is made, so the project's package list never leaves the machine. The dependency items (security hygiene, dependency health) are then not measured, and the workbook types them "judged (tool unavailable)" with the score the judging agents gave in Step 2.
+By default the dependency lookups are offline: they make no network call, so the project's package list never leaves the machine. The dependency items (security hygiene, dependency health) are then not measured, and the workbook types them "judged (tool unavailable)" with the score the judging agents gave in Step 2.
 
 Online lookups run only when the user passed `--online` to `/quality-score`. Then add `--online` to the `build` command of Step 4 (for example `build --work-dir <workDir> <result files...> --online`); without `--online` from the user, never add it yourself. With it, `build` looks dependencies up through the project's own tools (`npm outdated` for a `package.json`, `pip-audit` for a `requirements.txt`), which send the package list to the package registry. Each check that went online is listed in the Run Info sheet under "Online checks".
 
