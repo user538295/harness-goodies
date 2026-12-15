@@ -26,22 +26,29 @@ def cell_xml(ref: str, attributes: str, formula: str, value: CachedValue) -> str
     return '<c r="%s"%s>%s<v>%s</v></c>' % (ref, attributes, formula, repr(value))
 
 
+def _fill(sheet_xml: bytes, refs: Dict[str, CachedValue]) -> bytes:
+    """The sheet's XML with every formula cell that `refs` has a value for filled in."""
+    def fill(match):
+        value = refs.get(match.group(1))
+        return match.group(0) if value is None else cell_xml(match.group(1), match.group(2), match.group(3), value)
+
+    return _FORMULA_CELL.sub(fill, sheet_xml.decode("utf-8")).encode("utf-8")
+
+
 def inject_cached_values(path: str, cache: Dict[str, Dict[str, CachedValue]], sheet_titles: Sequence[str]) -> None:
     """Fills the formula cells of the saved workbook at `path`. `cache` is {sheet title: {cell ref: value}}; `sheet_titles` lists the titles in
-    workbook order (openpyxl names the files sheet1.xml, sheet2.xml, ...). A formula cell without a cache entry stays as written."""
+    workbook order (openpyxl names the files sheet1.xml, sheet2.xml, ...). A formula cell without a cache entry stays as written. When it
+    fails, the workbook at `path` is as it was and no temporary file is left."""
     file_cache = {"%ssheet%d.xml" % (SHEET_PATH_PREFIX, index + 1): cache[title] for index, title in enumerate(sheet_titles) if title in cache}
     temporary = path + ".tmp"
-    with zipfile.ZipFile(path) as source, zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as target:
-        for entry in source.infolist():
-            data = source.read(entry.filename)
-            refs = file_cache.get(entry.filename)
-            if refs is not None:
-                def fill(match, refs=refs):
-                    value = refs.get(match.group(1))
-                    if value is None:
-                        return match.group(0)
-                    return cell_xml(match.group(1), match.group(2), match.group(3), value)
-
-                data = _FORMULA_CELL.sub(fill, data.decode("utf-8")).encode("utf-8")
-            target.writestr(entry, data)
-    shutil.move(temporary, path)
+    try:
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as target:
+            for entry in source.infolist():
+                data = source.read(entry.filename)
+                refs = file_cache.get(entry.filename)
+                target.writestr(entry, data if refs is None else _fill(data, refs))
+        shutil.move(temporary, path)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise

@@ -183,8 +183,12 @@ def write(workbook_input: WorkbookInput, output_folder: str, now: Callable[[], d
     _write_run_info(run_info_sheet, workbook_input.runInfo)
     workbook.calculation.fullCalcOnLoad = FULL_CALC_ON_LOAD
     path = _reserve_path(output_folder, workbook_input.runInfo.project, workbook_input.runInfo.date, now)
-    workbook.save(path)
-    inject_cached_values(path, {SUMMARY_SHEET: summary_cache(workbook_input.summary)}, SHEET_TITLES)
+    try:
+        workbook.save(path)
+        inject_cached_values(path, {SUMMARY_SHEET: summary_cache(workbook_input.summary)}, SHEET_TITLES)
+    except BaseException:
+        os.remove(path)  # the reserved file is ours and holds nothing usable: a failed run must not leave a broken workbook in the folder
+        raise
     return path
 
 

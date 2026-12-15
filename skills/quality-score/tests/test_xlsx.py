@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from datetime import datetime
+from unittest import mock
 
 from openpyxl import Workbook, load_workbook
 
@@ -11,6 +12,7 @@ from scoring import rubric as rubric_module
 from scoring.aggregate import NOT_APPLICABLE, SCORED, TYPE_JUDGED_TOOL_UNAVAILABLE, UNSCORED, build_rows, summarize
 from scoring.errors import OutputError
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult
+from scoring import xlsx_writer
 from scoring.xlsx_cache import inject_cached_values
 from scoring.xlsx_writer import (NOT_APPLICABLE_LABEL, RUBRIC_HEADER, RunInfo, SCORES_HEADER, SHEET_TITLES, WorkbookInput, file_name, free_path, summary_cache, write)
 from tests.support import RUBRIC_PATH
@@ -73,6 +75,18 @@ class FileNameTest(FolderTestCase):
         with self.assertRaises(OutputError):
             write(make_input(), locked)
 
+    def test_failed_save_leaves_no_file_behind(self):
+        with mock.patch.object(Workbook, "save", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                write(make_input(), self.folder)
+        self.assertEqual([], os.listdir(self.folder))
+
+    def test_failed_cache_injection_leaves_no_workbook_or_temporary_file_behind(self):
+        with mock.patch.object(xlsx_writer, "inject_cached_values", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                write(make_input(), self.folder)
+        self.assertEqual([], os.listdir(self.folder))
+
 
 class CacheTest(FolderTestCase):
     def saved(self, formulas):
@@ -110,6 +124,14 @@ class CacheTest(FolderTestCase):
         self.assertEqual(data.summary.overall, cache["B%d" % overall_row])
         self.assertEqual("scored %d of %d" % (data.summary.scoredItems, data.summary.totalItems), cache["A%d" % (overall_row + 1)])
         self.assertEqual({"B", "C", "D"}, {ref[0] for ref in cache if ref[1:] == str(overall_row)})
+
+    def test_failed_injection_removes_its_temporary_file_and_keeps_the_workbook(self):
+        path = self.saved({"A1": "=1+1"})
+        with mock.patch("scoring.xlsx_cache.shutil.move", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                inject_cached_values(path, {"S": {"A1": 2}}, ["S"])
+        self.assertEqual(["c.xlsx"], os.listdir(self.folder))
+        self.assertEqual("=1+1", load_workbook(path)["S"]["A1"].value)
 
     def test_empty_text_cache_is_written_as_explicit_string_value(self):
         path = self.saved({"A1": '=""'})
