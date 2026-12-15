@@ -9,6 +9,10 @@ from tests.support import RUBRIC_PATH, RubricFileTestCase, sample_rubric
 GOLDEN_IDS = [
     "solid-01", "clean-code-01", "architecture-01", "database-01", "database-02", "api-01", "ui-01",
     "database-03", "database-04", "api-02", "api-03", "ui-02", "ui-03", "ux-01", "ux-02", "ux-03",
+    "solid-02", "solid-03", "solid-04", "solid-05", "clean-code-02", "clean-code-03", "clean-code-04", "clean-code-05",
+    "architecture-02", "architecture-03", "architecture-04", "architecture-05", "code-structure-02", "code-structure-03",
+    "code-structure-04", "code-structure-05", "readability-02", "readability-03", "readability-04", "readability-05",
+    "antipatterns-02", "antipatterns-03", "antipatterns-04", "antipatterns-05",
     "code-structure-01", "coverage-01", "test-quality-01", "readability-01", "antipatterns-01", "git-history-01",
     "dependencies-01",
 ]

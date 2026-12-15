@@ -58,9 +58,57 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Classes and modules mix many unrelated responsibilities, and changing one behaviour means editing many places.",
+        "one": "Classes and modules mix many unrelated responsibilities, so one change to a feature means editing many unrelated places.",
         "three": "Most modules have one main job, with a few that still carry unrelated responsibilities.",
-        "five": "Every module has one reason to change, and behaviour is extended through abstractions without editing existing code."
+        "five": "Every class and module has exactly one reason to change, and its name says what that reason is."
+      }
+    },
+    {
+      "id": "solid-02",
+      "area": "solid",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "New behaviour always means editing existing code, with long if-else or switch chains on type that grow with every feature.",
+        "three": "The main variation points use abstractions such as strategies or plug-ins, but some features still need edits to tested code.",
+        "five": "Every variation point is an abstraction, and new behaviour is added by writing new code without editing existing, tested code."
+      }
+    },
+    {
+      "id": "solid-03",
+      "area": "solid",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Subclasses and implementations break the contract of their base, with overrides that throw, do nothing or need type checks by callers.",
+        "three": "Subtypes mostly honour their base contract, with a few overrides that narrow behaviour or need a special case in callers.",
+        "five": "Every subtype can replace its base everywhere without callers noticing, because contracts are explicit and respected."
+      }
+    },
+    {
+      "id": "solid-04",
+      "area": "solid",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Interfaces are large catch-alls, and implementers must supply methods they never use.",
+        "three": "Most interfaces are focused, with a few wide ones whose clients use only part.",
+        "five": "Every interface is small and shaped by what its clients need, so no implementer or client depends on a method it does not use."
+      }
+    },
+    {
+      "id": "solid-05",
+      "area": "solid",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "High-level code creates and calls concrete classes, frameworks and databases directly, so it cannot be tested or changed without them.",
+        "three": "Most dependencies are passed in as abstractions, but some business code still creates concrete collaborators itself.",
+        "five": "All business code depends on abstractions it owns, concrete collaborators are injected from one composition root, and any of them can be swapped in a test."
       }
     },
     {
@@ -70,9 +118,57 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Functions are long and do several things, with unclear names, deep nesting and duplicated logic.",
-        "three": "Functions are mostly short and well named, with some duplication or deep nesting left.",
-        "five": "Every function is small, does one thing, has an intention-revealing name and repeats nothing."
+        "one": "Functions run to many dozens of lines, do several things and mix levels of abstraction.",
+        "three": "Most functions are short and do one thing, with a few long ones that mix levels of abstraction.",
+        "five": "Every function is small, does one thing at one level of abstraction and reads top-down like a short paragraph."
+      }
+    },
+    {
+      "id": "clean-code-02",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Functions take many arguments including flags and output parameters, and queries quietly change state.",
+        "three": "Most functions take up to three arguments and separate queries from commands, with a few flag arguments or hidden side effects left.",
+        "five": "Functions take at most two or three arguments, none is a flag or an output parameter, every function either answers or acts, and side effects are visible in the name."
+      }
+    },
+    {
+      "id": "clean-code-03",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Numbers and strings with hidden meaning are scattered through the code, and the same literal is repeated in many places.",
+        "three": "Important values have names, but some magic numbers and repeated literals remain.",
+        "five": "Every meaningful value is a named constant or configuration entry defined once, and no literal needs a comment to explain it."
+      }
+    },
+    {
+      "id": "clean-code-04",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Errors are signalled by null or error codes, swallowed in empty catch blocks or hidden behind generic exceptions.",
+        "three": "Errors are mostly raised as specific exceptions, with some null returns or catch blocks that lose information.",
+        "five": "Failures are always raised as specific exceptions with context, never as null or error codes, and error handling is kept apart from the main logic."
+      }
+    },
+    {
+      "id": "clean-code-05",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Objects expose their fields, callers reach through chains of objects, and logic lives far from the data it uses.",
+        "three": "Most objects hide their data and expose behaviour, with some public fields and chained calls left.",
+        "five": "Objects hide their data behind behaviour, callers talk only to their direct collaborators, and logic lives next to the data it works on."
       }
     },
     {
@@ -85,6 +181,64 @@
         "one": "Layers are not separated, and business rules depend directly on frameworks, files and databases.",
         "three": "Layers exist and mostly point inward, with some business code that still reaches outward.",
         "five": "Dependencies always point inward, business rules know nothing of frameworks, and every outer layer is replaceable."
+      }
+    },
+    {
+      "id": "architecture-02",
+      "area": "architecture",
+      "type": "measured",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are more than eight dependency cycles between modules or packages, so nothing can be built or tested alone.",
+        "three": "There are two or three dependency cycles between modules or packages.",
+        "five": "There are no dependency cycles between modules or packages."
+      },
+      "measured": {
+        "toolId": "dependency-cycles",
+        "thresholds": [
+          0,
+          1,
+          3,
+          8
+        ],
+        "higherIsBetter": false
+      }
+    },
+    {
+      "id": "architecture-03",
+      "area": "architecture",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Controllers, handlers and views contain business rules and data access, so the same rule is written in several places.",
+        "three": "Entry points mostly delegate to use cases, with some business decisions still made in handlers.",
+        "five": "Entry points only translate input and output, every business rule lives in one use case or domain object, and each layer has one clear job."
+      }
+    },
+    {
+      "id": "architecture-04",
+      "area": "architecture",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Databases, files, network calls, the clock and environment variables are used directly all through the code.",
+        "three": "The main external systems sit behind interfaces, but some business code still reads environment settings or calls infrastructure directly.",
+        "five": "Every external system, including time and configuration, sits behind a port owned by the business code, and infrastructure errors never leak past their adapter."
+      }
+    },
+    {
+      "id": "architecture-05",
+      "area": "architecture",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Business concepts are loose strings, maps and primitives, and business rules are spread across services that only move data.",
+        "three": "The main business concepts have their own types, with some rules still held outside them in service code.",
+        "five": "Business concepts are explicit types that enforce their own rules in the language of the business, so invalid states cannot be built."
       }
     },
     {
@@ -266,6 +420,54 @@
       }
     },
     {
+      "id": "code-structure-02",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Files and classes run to many hundreds of lines and bundle unrelated things, so nobody can say what a module is for.",
+        "three": "Most files and classes are of a manageable size and have one purpose, with a few oversized ones.",
+        "five": "Every file and class is small, cohesive and named for its one purpose, and related code sits together."
+      }
+    },
+    {
+      "id": "code-structure-03",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Files sit in folders by accident, so finding where a feature lives means searching the whole project.",
+        "three": "Folders follow a recognisable scheme, with some files in the wrong place or in catch-all folders.",
+        "five": "One consistent scheme, by feature or by layer, puts every file where a newcomer expects it, with no catch-all folders."
+      }
+    },
+    {
+      "id": "code-structure-04",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Modules reach into each other's internals and share mutable global state, so a change ripples through the project.",
+        "three": "Modules mostly use each other's public interfaces, with some deep imports or shared state.",
+        "five": "Every module exposes a small public interface and hides the rest, so a change inside one module never touches another."
+      }
+    },
+    {
+      "id": "code-structure-05",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Shared code piles up in utils, helpers or common folders with no clear owner, and the same helper exists in several versions.",
+        "three": "Shared code mostly has a clear home, with some catch-all utility modules.",
+        "five": "Shared code lives in small named modules with a clear owner, nothing is a dumping ground, and each helper exists once."
+      }
+    },
+    {
       "id": "coverage-01",
       "area": "test-coverage",
       "type": "measured",
@@ -306,9 +508,57 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Names are cryptic, the flow is hard to follow and comments are missing or misleading.",
-        "three": "Names and structure are mostly clear, with some places needing a careful read.",
-        "five": "Code reads like prose, names reveal intent and comments explain only why."
+        "one": "Names are cryptic, abbreviated or misleading, so readers must open the code to learn what a thing is.",
+        "three": "Names are mostly clear, with some vague or inconsistent ones.",
+        "five": "Every name reveals intent, one word means one concept throughout, and a reader never needs to look inside to know what a thing is."
+      }
+    },
+    {
+      "id": "readability-02",
+      "area": "readability",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Comments are missing, restate the code, are out of date or hold commented-out code.",
+        "three": "Comments are mostly useful, with some that restate the code or have gone stale.",
+        "five": "Comments only explain why and never what, public interfaces are documented, and no comment is stale or holds commented-out code."
+      }
+    },
+    {
+      "id": "readability-03",
+      "area": "readability",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Deep nesting, long boolean conditions and nested ternaries force readers to hold many things in their head.",
+        "three": "Control flow is mostly flat and clear, with some deeply nested blocks or long conditions.",
+        "five": "Control flow stays flat with guard clauses, every condition has a name, and each block reads at a glance."
+      }
+    },
+    {
+      "id": "readability-04",
+      "area": "readability",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Formatting and style change from file to file, and the same job is done in several different ways.",
+        "three": "Style is mostly consistent, with some files or areas that follow another convention.",
+        "five": "One enforced style and one way of doing each common task are used everywhere, so any file looks like it came from the same hand."
+      }
+    },
+    {
+      "id": "readability-05",
+      "area": "readability",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "The code fights its language, with hand-rolled versions of standard library features and idioms borrowed from other languages.",
+        "three": "The code mostly uses the idioms and standard library of its language, with some hand-rolled loops or helpers.",
+        "five": "The code uses the idioms and standard library of its language throughout, so an experienced developer in that language finds nothing surprising."
       }
     },
     {
@@ -318,9 +568,67 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Large classes, long methods, copy-paste and other classic code smells are common.",
-        "three": "A few classic smells such as duplication or long methods remain in less important places.",
-        "five": "No classic code smells such as large classes, long methods or duplication remain."
+        "one": "Large classes, long methods, long parameter lists and groups of data passed around together are common.",
+        "three": "A few bloated classes or long methods remain in less important places.",
+        "five": "No class, method or parameter list has grown out of hand, and data that belongs together is held in one object."
+      }
+    },
+    {
+      "id": "antipatterns-02",
+      "area": "antipatterns",
+      "type": "measured",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "More than twenty percent of the lines are duplicated, so every fix must be made in several places.",
+        "three": "Between five and ten percent of the lines are duplicated.",
+        "five": "Three percent or less of the lines are duplicated."
+      },
+      "measured": {
+        "toolId": "duplication",
+        "thresholds": [
+          3,
+          5,
+          10,
+          20
+        ],
+        "higherIsBetter": false
+      }
+    },
+    {
+      "id": "antipatterns-03",
+      "area": "antipatterns",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Methods use other objects' data more than their own, switch on type codes, and chains of calls reach through several objects.",
+        "three": "Most behaviour sits with its data, with some feature envy, type switches or call chains left.",
+        "five": "Behaviour sits with its data, polymorphism replaces type checks, and no method reaches through other objects."
+      }
+    },
+    {
+      "id": "antipatterns-04",
+      "area": "antipatterns",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "God objects, spaghetti control flow and global singletons hold the project together, so a change anywhere risks breaking everything.",
+        "three": "A few god objects or global singletons remain, and the rest of the design is clean.",
+        "five": "No god object, spaghetti flow, global singleton or other design antipattern is present, and each pattern in use solves a real problem."
+      }
+    },
+    {
+      "id": "antipatterns-05",
+      "area": "antipatterns",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Warnings are suppressed, type checks are bypassed, and TODO, FIXME and HACK markers or leftover debug code are everywhere.",
+        "three": "Hacks and workarounds are rare and each is explained, with a few leftover markers or type-system escapes.",
+        "five": "No suppressed warning, type-system escape, debug leftover or unexplained workaround remains, and every deferred item is tracked outside the code."
       }
     },
     {
@@ -371,6 +679,19 @@
   "evidenceRules": {
     "cleanCodeReview": {
       "solid-*": "solid-01",
+      "solid-02": "solid-02",
+      "solid-03": "solid-03",
+      "solid-04": "solid-04",
+      "solid-05": "solid-05",
+      "solid-06": "clean-code-05",
+      "solid-07": "architecture-05",
+      "solid-09": "code-structure-04",
+      "solid-10": "solid-05",
+      "solid-11": "architecture-05",
+      "solid-12": "architecture-04",
+      "solid-13": "solid-03",
+      "solid-14": "solid-03",
+      "solid-15": "solid-02",
       "clarity-*": "clean-code-01",
       "clarity-01": "readability-01",
       "clarity-02": "readability-01",
@@ -378,11 +699,52 @@
       "clarity-04": "readability-01",
       "clarity-05": "readability-01",
       "clarity-06": "readability-01",
-      "clarity-07": "readability-01",
-      "clarity-18": "readability-01",
+      "clarity-07": "readability-02",
+      "clarity-08": "clean-code-03",
+      "clarity-09": "readability-03",
+      "clarity-11": "readability-03",
+      "clarity-12": "readability-05",
+      "clarity-14": "clean-code-02",
+      "clarity-15": "readability-03",
+      "clarity-16": "code-structure-01",
+      "clarity-17": "clean-code-01",
+      "clarity-18": "readability-02",
       "smells-*": "antipatterns-01",
+      "smells-01": "code-structure-02",
+      "smells-02": "clean-code-02",
+      "smells-03": "clean-code-02",
+      "smells-04": "antipatterns-02",
+      "smells-06": "readability-02",
+      "smells-07": "antipatterns-05",
+      "smells-08": "clean-code-04",
+      "smells-09": "clean-code-02",
+      "smells-10": "clean-code-05",
+      "smells-11": "clean-code-04",
+      "smells-12": "clean-code-04",
+      "smells-13": "antipatterns-03",
+      "smells-16": "antipatterns-03",
+      "smells-18": "antipatterns-03",
+      "smells-19": "antipatterns-05",
+      "smells-21": "antipatterns-05",
+      "smells-22": "antipatterns-05",
+      "smells-23": "antipatterns-05",
+      "smells-24": "clean-code-04",
+      "smells-26": "code-structure-02",
+      "smells-27": "code-structure-02",
       "arch-*": "architecture-01",
-      "ddd-*": "architecture-01",
+      "arch-01": "architecture-03",
+      "arch-04": "architecture-04",
+      "arch-05": "architecture-04",
+      "arch-06": "architecture-05",
+      "arch-07": "architecture-03",
+      "arch-08": "architecture-04",
+      "arch-09": "architecture-04",
+      "arch-10": "readability-02",
+      "arch-11": "architecture-04",
+      "arch-14": "architecture-04",
+      "arch-16": "code-structure-03",
+      "arch-17": "code-structure-03",
+      "ddd-*": "architecture-05",
       "tests-*": "test-quality-01",
       "safety-*": "clean-code-01"
     },

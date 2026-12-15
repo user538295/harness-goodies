@@ -71,9 +71,11 @@ class ParseTest(unittest.TestCase):
         self.assertIsNone(parse_finding_line("[safety-01] · Critical · Leak | (location unknown) | Wrap").file)
 
     def test_map_rule_to_rubric_item(self):
-        self.assertEqual("solid-01", item_for(RULES, CLEAN_CODE_REVIEW, "solid-05"))
+        self.assertEqual("solid-05", item_for(RULES, CLEAN_CODE_REVIEW, "solid-05"))
+        self.assertEqual("solid-01", item_for(RULES, CLEAN_CODE_REVIEW, "solid-08"))  # no exact rule: the solid-* prefix
         self.assertEqual("readability-01", item_for(RULES, CLEAN_CODE_REVIEW, "clarity-03"))  # exact beats the clarity-* prefix
-        self.assertEqual("clean-code-01", item_for(RULES, CLEAN_CODE_REVIEW, "clarity-16"))
+        self.assertEqual("clean-code-01", item_for(RULES, CLEAN_CODE_REVIEW, "clarity-17"))
+        self.assertEqual("code-structure-01", item_for(RULES, CLEAN_CODE_REVIEW, "clarity-16"))
         self.assertEqual("antipatterns-01", item_for(RULES, OPEN_CODE_REVIEW, "maintainability"))
         self.assertEqual("clean-code-01", item_for(RULES, OPEN_CODE_REVIEW, "anything-else"))
         self.assertIsNone(item_for(RULES, CLEAN_CODE_REVIEW, "nope-99"))
@@ -120,18 +122,19 @@ class IngestTest(FolderTestCase):
         self.assertEqual((("clean-code-review", RAN), ("open-code-review", RAN)), run_info_facts(result))
         by_rule = {record.sourceRuleId: record for record in result.records}
         self.assertEqual({"solid-05", "clarity-08", "maintainability", "security"}, set(by_rule))
-        self.assertEqual(("solid-01", "src/service.ts", 14, None), (by_rule["solid-05"].itemId, by_rule["solid-05"].file, by_rule["solid-05"].startLine, by_rule["solid-05"].endLine))
+        self.assertEqual(("solid-05", "src/service.ts", 14, None), (by_rule["solid-05"].itemId, by_rule["solid-05"].file, by_rule["solid-05"].startLine, by_rule["solid-05"].endLine))
         self.assertEqual((12, 15), (by_rule["clarity-08"].startLine, by_rule["clarity-08"].endLine))
         self.assertEqual((4, 6, "Do not eval input."), (by_rule["security"].startLine, by_rule["security"].endLine, by_rule["security"].text))
         self.assertEqual("Remove the unused parameters.", by_rule["maintainability"].text)
         self.assertEqual(2, len(result.notes))  # the unlocated and unmapped ccr findings, and the ocr comment without a line
         rubric = rubric_module.load(RUBRIC_PATH)
-        scores = [JudgedScore(item, 3, False, "Fine", (EvidenceRef("a.py", 1),), "ok") for item in ("solid-01", "clean-code-01")]
+        scores = [JudgedScore(item, 3, False, "Fine", (EvidenceRef("a.py", 1),), "ok") for item in ("solid-05", "clean-code-01", "clean-code-03")]
         rows = attach(build_rows(rubric, MergeResult(tuple(scores), ()), (), ()), result.records)
         by_id = {row.itemId: row for row in rows}
         self.assertEqual("a.py:1; src/service.ts:14 (clean-code-review solid-05: Dependency Inversion Principle: Replace direct dependency on "
-                         "PostgresClient with an interface)", by_id["solid-01"].evidence)
-        self.assertTrue(by_id["clean-code-01"].evidence.startswith("a.py:1; a.py:4-6 (open-code-review security: Do not eval input.); "))
+                         "PostgresClient with an interface)", by_id["solid-05"].evidence)
+        self.assertTrue(by_id["clean-code-01"].evidence.startswith("a.py:1; a.py:4-6 (open-code-review security: Do not eval input.)"))
+        self.assertIn("src/other.ts:12-15 (clean-code-review clarity-08", by_id["clean-code-03"].evidence)
         self.assertEqual("", by_id["antipatterns-01"].evidence)  # unscored rows take no evidence
         self.assertEqual("", by_id["readability-01"].evidence)
 

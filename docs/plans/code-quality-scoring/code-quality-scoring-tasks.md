@@ -366,7 +366,7 @@ flowchart LR
 
 ### Phase 7 · Score all 12 core areas *(the rubric content for the core areas, with anchors and measured specs; the data flows through the existing prompts, aggregation and workbook with no code change)*
 
-- [ ] **BE-16** — Rubric content, code-quality areas: SOLID, Clean Code, architecture design, code structure, readability, antipatterns and code smells #backend-role
+- [x] **BE-16** — Rubric content, code-quality areas: SOLID, Clean Code, architecture design, code structure, readability, antipatterns and code smells #backend-role
     - Entity · 12.0h
     - needs BE-1, BE-11 · completes C1
     - Tests
