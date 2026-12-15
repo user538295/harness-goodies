@@ -112,6 +112,30 @@
       }
     },
     {
+      "id": "database-03",
+      "area": "database",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "database",
+      "anchors": {
+        "one": "Queries are built by string concatenation and scattered through the code, with repeated queries in loops and no limit on result size.",
+        "three": "Queries are parameterised and mostly kept in one data access layer, but some still run per row or return unbounded result sets.",
+        "five": "All data access sits behind one layer with parameterised queries, bounded and paged results, batched reads and transactions around multi-step writes."
+      }
+    },
+    {
+      "id": "database-04",
+      "area": "database",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "database",
+      "anchors": {
+        "one": "The schema is changed by hand or by editing creation scripts, with no migration history and no way to rebuild or roll back.",
+        "three": "Schema changes are versioned migrations that run in order, but some are not repeatable, not reversible or not tested against existing data.",
+        "five": "Every schema change is a small, ordered, reversible migration tested on realistic data, and an empty database can be rebuilt from the repository alone."
+      }
+    },
+    {
       "id": "api-01",
       "area": "api",
       "type": "judged",
@@ -124,6 +148,30 @@
       }
     },
     {
+      "id": "api-02",
+      "area": "api",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "api",
+      "anchors": {
+        "one": "Endpoint names, verbs, status codes and payload shapes differ from one endpoint to the next, and lists have no paging or filtering.",
+        "three": "Naming, verbs and status codes follow one convention in most endpoints, with a few exceptions and inconsistent paging or filtering.",
+        "five": "Resources, verbs, status codes, payload shapes, paging and filtering follow one convention everywhere, and each call is predictable from the others."
+      }
+    },
+    {
+      "id": "api-03",
+      "area": "api",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "api",
+      "anchors": {
+        "one": "Input reaches business code unchecked, access control is missing or scattered and retried requests can repeat their effect.",
+        "three": "Most input is validated and protected endpoints check access, but some paths skip validation or limits and retries are not handled.",
+        "five": "Every input is validated at the boundary, access is enforced in one place, requests are rate limited and unsafe retries are made idempotent."
+      }
+    },
+    {
       "id": "ui-01",
       "area": "ui",
       "type": "judged",
@@ -133,6 +181,66 @@
         "one": "Screens are inconsistent, ignore accessibility and duplicate styles and markup.",
         "three": "Screens share components and basic accessibility, with some inconsistent styling or missing states.",
         "five": "Screens use one design system, meet accessibility standards and handle loading, empty and error states everywhere."
+      }
+    },
+    {
+      "id": "ui-02",
+      "area": "ui",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "ui",
+      "anchors": {
+        "one": "Controls lack labels and text alternatives, cannot be reached by keyboard and rely on colour alone to carry meaning.",
+        "three": "Most controls have labels and keyboard access with semantic markup, but some images, focus states or colour contrasts fall short.",
+        "five": "Semantic markup, labels, text alternatives, visible focus, keyboard operation and contrast meet a stated accessibility standard and are checked automatically."
+      }
+    },
+    {
+      "id": "ui-03",
+      "area": "ui",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "ui",
+      "anchors": {
+        "one": "Layouts use fixed sizes and positions, break on small or large screens, and colours, spacing and text sizes are hard-coded in each place.",
+        "three": "Layouts adapt to common screen sizes and most colours, spacing and text sizes come from shared styles, with some fixed values left.",
+        "five": "Layouts adapt fluidly to every supported screen size and input method, and all colours, spacing and type come from shared design tokens."
+      }
+    },
+    {
+      "id": "ux-01",
+      "area": "ux",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "ui",
+      "anchors": {
+        "one": "Main tasks need many unclear steps, navigation is inconsistent and users cannot go back, undo or leave a task safely.",
+        "three": "Main tasks are completed in a reasonable number of steps with consistent navigation, but some flows are long or cannot be undone.",
+        "five": "Every main task takes the fewest steps, navigation is predictable, and users can go back, undo and resume without losing their work."
+      }
+    },
+    {
+      "id": "ux-02",
+      "area": "ux",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "ui",
+      "anchors": {
+        "one": "Actions give no feedback, errors show raw codes or generic text, and invalid input is only reported after a failed submit.",
+        "three": "Most actions show progress or confirmation and errors are readable, but some messages do not say how to fix the problem.",
+        "five": "Every action gives immediate feedback, input is checked as users type, and each error says what went wrong and how to fix it in plain words."
+      }
+    },
+    {
+      "id": "ux-03",
+      "area": "ux",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "ui",
+      "anchors": {
+        "one": "A new user gets no guidance, empty screens are blank, labels use internal jargon and help is missing.",
+        "three": "A new user can start with some guidance and help, but empty states, wording or defaults leave gaps.",
+        "five": "A new user reaches a first result unaided through guided onboarding, helpful empty states, sensible defaults and plain wording with help at hand."
       }
     },
     {

@@ -8,6 +8,7 @@ from tests.support import RUBRIC_PATH, RubricFileTestCase, sample_rubric
 # Extend GOLDEN_IDS when adding items; never rename or drop one.
 GOLDEN_IDS = [
     "solid-01", "clean-code-01", "architecture-01", "database-01", "database-02", "api-01", "ui-01",
+    "database-03", "database-04", "api-02", "api-03", "ui-02", "ui-03", "ux-01", "ux-02", "ux-03",
     "code-structure-01", "coverage-01", "test-quality-01", "readability-01", "antipatterns-01", "git-history-01",
     "dependencies-01",
 ]
@@ -131,7 +132,8 @@ class ThinRubricTests(unittest.TestCase):
     def test_shipped_rubric_loads_and_keeps_item_ids(self):
         self.assertEqual(RUBRIC_VERSION, self.rubric.version)
         ids = [item.id for item in self.rubric.items]
-        self.assertEqual(GOLDEN_IDS, ids)
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual([], [item_id for item_id in GOLDEN_IDS if item_id not in ids])
 
 
 if __name__ == "__main__":

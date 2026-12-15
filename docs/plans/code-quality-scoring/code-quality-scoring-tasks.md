@@ -373,7 +373,7 @@ flowchart LR
         - #unit_test — `test_code_areas_every_item_has_permanent_id_and_three_anchors` — IDs unique, 1/3/5 sentences present
         - #unit_test — `test_code_areas_measured_items_have_thresholds` — each measured item has a tool and thresholds
         - #integration_test — `test_code_areas_prompts_build_for_every_item` — judge prompts build for every new item
-- [ ] **BE-17** — Rubric content, design areas: database design, interface and API design, UI design, UX design, each with its applicability #backend-role
+- [x] **BE-17** — Rubric content, design areas: database design, interface and API design, UI design, UX design, each with its applicability #backend-role
     - Entity · 10.0h
     - needs BE-8, BE-11 · completes C1
     - Tests
