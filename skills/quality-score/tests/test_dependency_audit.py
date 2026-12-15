@@ -5,6 +5,7 @@ import os
 import socket
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 from openpyxl import load_workbook
@@ -19,6 +20,7 @@ from tests import test_cli
 from tests.support import RUBRIC_PATH, make_files
 
 ITEM = "dependencies-01"
+SECURITY_ITEM = "security-02"
 NPM = "npm"
 PIP_AUDIT = "pip-audit"
 NPM_VERSION = "11.0.0"
@@ -58,7 +60,8 @@ class AuditCase(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.project = folder.name
-        self.rubric = rubric_module.load(RUBRIC_PATH)
+        self.full_rubric = rubric_module.load(RUBRIC_PATH)
+        self.rubric = replace(self.full_rubric, items=tuple(item for item in self.full_rubric.items if item.id == ITEM))
 
     def adapter(self, tools, present=(NPM,), online=True):
         return DependencyAuditAdapter(finder(*present), tools, online=online)
@@ -94,6 +97,14 @@ class OnlineLookupTest(AuditCase):
         self.assertEqual((result.itemId, result.score), (ITEM, 3))  # two outdated: threshold bands 0,1,3,10 lower-is-better
         self.assertIn("2", result.rationale)
         self.assertEqual(result.evidence, "package.json")
+
+    def test_every_audit_item_shares_one_lookup(self):
+        tools = Tools(npm=OUTDATED)
+        make_files(self.project, {"package.json": "{}"})
+        outcome = measure_items(self.full_rubric, (self.adapter(tools),), self.project, network_allowed=True)
+        self.assertEqual({ITEM, SECURITY_ITEM}, {result.itemId for result in outcome.results})
+        self.assertEqual(1, len(tools.lookups()))
+        self.assertEqual(("dependency-audit npm " + NPM_VERSION,), outcome.onlineChecks)
 
     def test_npm_counts_only_entries_whose_latest_differs(self):
         tools = Tools(npm={"a": {"current": "1.0.0", "wanted": "1.0.0", "latest": "1.0.0"}, "b": {"wanted": "2.0.0", "latest": "2.0.0"},
@@ -144,6 +155,14 @@ class FailedLookupTest(AuditCase):
     def test_crash_or_garbage_output_is_a_failed_lookup(self):
         self.assert_judged_with_note(self.measure(Tools(npm=ProcessResult(2, "", "boom\n"))), "boom")
         self.assert_judged_with_note(self.measure(Tools(npm=ProcessResult(0, "not json", ""))), NPM)
+
+    def test_failed_lookup_is_noted_once_for_all_audit_items(self):
+        make_files(self.project, {"package.json": "{}"})
+        tools = Tools(npm=NPM_FAILURE)
+        outcome = measure_items(self.full_rubric, (self.adapter(tools),), self.project, network_allowed=True)
+        self.assertEqual((), outcome.results)
+        self.assertEqual(1, len(outcome.notes))
+        self.assertEqual(1, len(tools.lookups()))
 
     def test_one_failed_ecosystem_makes_the_whole_item_judged(self):
         tools = Tools(npm=OUTDATED, pip_audit=ProcessResult(1, "", "no route to host\n"))

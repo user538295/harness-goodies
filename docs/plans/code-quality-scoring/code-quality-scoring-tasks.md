@@ -395,14 +395,14 @@ flowchart LR
 
 ### Phase 8 · Score the 12 extra items, and switch them off when not wanted *(the extra items are scored and tagged "extra")*
 
-- [ ] **BE-19** — Rubric content, extras: security hygiene, dependency health, error handling and resilience, observability, performance and scalability, documentation and onboarding, build, continuous integration and delivery, and reproducibility #backend-role
+- [x] **BE-19** — Rubric content, extras: security hygiene, dependency health, error handling and resilience, observability, performance and scalability, documentation and onboarding, build, continuous integration and delivery, and reproducibility #backend-role
     - Entity · 10.0h
     - needs BE-11, BE-15 · completes C1
     - Tests
         - #unit_test — `test_extras1to7_every_item_tagged_extra_with_anchors` — each item is tagged "extra" and has three anchors
         - #unit_test — `test_security_and_dependency_items_declare_lookup_needs` — the lookup parts are typed for the offline fallback
         - #integration_test — `test_extras1to7_prompts_build` — judge prompts build for the new items
-- [ ] **BE-20** — Rubric content, extras: change-history health, dead code and bloat, data privacy, agent navigability, AI slop score (typed judged, with measured signals as evidence) #backend-role
+- [x] **BE-20** — Rubric content, extras: change-history health, dead code and bloat, data privacy, agent navigability, AI slop score (typed judged, with measured signals as evidence) #backend-role
     - Entity · 8.0h
     - needs BE-9, BE-13 · completes C1
     - Tests

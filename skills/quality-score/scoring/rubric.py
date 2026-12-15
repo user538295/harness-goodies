@@ -3,7 +3,8 @@ thresholds that turn a tool number into a score. `load` reads it into a `Rubric`
 RUBRIC_VERSION, a duplicate area or item id, an unknown area, type or applicability, an item without its 1, 3 or 5 sentence, a
 measured item without a measured spec (and a judged item with one), thresholds that are not four strictly increasing numbers and an
 `evidenceRules` entry (C4: per evidence source, a source rule id, or a prefix ending in `*`, mapped to an item id) with an unknown source
-or item or an empty rule.
+or item or an empty rule, and the `signals` of an item (the measured signals the judge receives as evidence, see SIGNAL_IDS) that are not a
+list of distinct known ids or that sit on a measured item.
 Thresholds are the inclusive upper bounds of bands 1-4 (a value equal to a threshold falls in that lower band, so exactly 85 percent
 with [40, 60, 75, 85] is band 4); anything above the last one is band 5.
 Item ids are permanent: a later version adds items and never renames or reuses one."""
@@ -29,6 +30,10 @@ THRESHOLD_COUNT = SCORE_BANDS - 1  # upper bounds between five bands
 CLEAN_CODE_REVIEW = "cleanCodeReview"
 OPEN_CODE_REVIEW = "openCodeReview"
 EVIDENCE_SOURCES = (CLEAN_CODE_REVIEW, OPEN_CODE_REVIEW)
+DUPLICATION_SIGNAL = "duplication"
+UNRESOLVABLE_IMPORTS_SIGNAL = "unresolvable-imports"
+STUB_MARKERS_SIGNAL = "stub-markers"
+SIGNAL_IDS = (DUPLICATION_SIGNAL, UNRESOLVABLE_IMPORTS_SIGNAL, STUB_MARKERS_SIGNAL)
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,7 @@ class RubricItem:
     applies_to: str
     anchors: Anchors
     measured: Optional[MeasuredSpec]
+    signals: Tuple[str, ...] = ()  # measured signals a judged item receives as evidence (never a score by themselves)
 
 
 @dataclass(frozen=True)
@@ -132,6 +138,15 @@ def _measured(raw, item_id):
     return MeasuredSpec(raw["toolId"], tuple(thresholds), raw["higherIsBetter"])
 
 
+def _signals(raw, item_id, item_type):
+    signals = raw if isinstance(raw, list) else None
+    if signals is None or any(signal not in SIGNAL_IDS for signal in signals) or len(set(signals)) != len(signals):
+        raise RubricError("item %s signals must be distinct ids from %s" % (item_id, ", ".join(SIGNAL_IDS)))
+    if signals and item_type == MEASURED:
+        raise RubricError("measured item %s must not have signals" % item_id)
+    return tuple(signals)
+
+
 def _item(raw, area_ids):
     raw = _mapping(raw, "an item")
     item_id = raw.get("id")
@@ -152,7 +167,8 @@ def _item(raw, area_ids):
     if raw["type"] == JUDGED and has_spec:
         raise RubricError("judged item %s must not have a measured spec" % item_id)
     spec = _measured(raw["measured"], item_id) if has_spec else None
-    return RubricItem(item_id, raw["area"], raw["type"], raw["extra"], raw["appliesTo"], anchors, spec)
+    signals = _signals(raw.get("signals", []), item_id, raw["type"])
+    return RubricItem(item_id, raw["area"], raw["type"], raw["extra"], raw["appliesTo"], anchors, spec, signals)
 
 
 def _evidence_rules(document, item_ids):

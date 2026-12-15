@@ -100,7 +100,7 @@ def measure_items(rubric: Rubric, adapters: Iterable[MeasuringAdapter], project_
             continue
         measurement = adapter.measure(project_path, item.id)
         if measurement.status != OK or measurement.value is None:
-            if measurement.note:
+            if measurement.note and measurement.note not in notes:
                 notes.append(measurement.note)
             continue
         label = _label(measurement)

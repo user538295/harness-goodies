@@ -12,6 +12,7 @@ from scoring.detector import detect
 from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
 from scoring.evidence import EvidenceIngester, attach, never_run, note_lines, run_info_facts
 from scoring.rubric import not_applicable_ids
+from scoring.signals import gather
 from scoring.validator import JudgmentMerger, parse_slice_result, validate
 
 EXIT_OK = 0
@@ -56,7 +57,8 @@ def _plan(invocation, environment, skill_dir):
     profile = detect(project, environment)
     plan = judge_prompts.plan_slices(project)
     work_dir = environment.make_work_dir()
-    prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project) for part in plan.slices}
+    signals = gather(rubric, profile.layers, project, environment) if plan.slices else {}
+    prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project, signals=signals) for part in plan.slices}
     workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source), source, prompts)
     slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
     warning = run_info.warn(profile)

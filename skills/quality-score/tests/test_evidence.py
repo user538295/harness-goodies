@@ -128,12 +128,12 @@ class IngestTest(FolderTestCase):
         self.assertEqual("Remove the unused parameters.", by_rule["maintainability"].text)
         self.assertEqual(2, len(result.notes))  # the unlocated and unmapped ccr findings, and the ocr comment without a line
         rubric = rubric_module.load(RUBRIC_PATH)
-        scores = [JudgedScore(item, 3, False, "Fine", (EvidenceRef("a.py", 1),), "ok") for item in ("solid-05", "clean-code-01", "clean-code-03")]
+        scores = [JudgedScore(item, 3, False, "Fine", (EvidenceRef("a.py", 1),), "ok") for item in ("solid-05", "security-01", "clean-code-03")]
         rows = attach(build_rows(rubric, MergeResult(tuple(scores), ()), (), ()), result.records)
         by_id = {row.itemId: row for row in rows}
         self.assertEqual("a.py:1; src/service.ts:14 (clean-code-review solid-05: Dependency Inversion Principle: Replace direct dependency on "
                          "PostgresClient with an interface)", by_id["solid-05"].evidence)
-        self.assertTrue(by_id["clean-code-01"].evidence.startswith("a.py:1; a.py:4-6 (open-code-review security: Do not eval input.)"))
+        self.assertTrue(by_id["security-01"].evidence.startswith("a.py:1; a.py:4-6 (open-code-review security: Do not eval input.)"))
         self.assertIn("src/other.ts:12-15 (clean-code-review clarity-08", by_id["clean-code-03"].evidence)
         self.assertEqual("", by_id["antipatterns-01"].evidence)  # unscored rows take no evidence
         self.assertEqual("", by_id["readability-01"].evidence)

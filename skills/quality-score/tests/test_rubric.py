@@ -16,6 +16,7 @@ GOLDEN_IDS = [
     "coverage-02", "coverage-03", "coverage-04", "test-quality-02", "test-quality-03", "test-quality-04", "test-quality-05",
     "code-structure-01", "coverage-01", "test-quality-01", "readability-01", "antipatterns-01", "git-history-01",
     "dependencies-01",
+    "dead-code-01", "dead-code-02", "privacy-01", "privacy-02", "agent-nav-01", "agent-nav-02", "agent-nav-03", "ai-slop-01",
 ]
 
 

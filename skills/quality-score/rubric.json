@@ -758,6 +758,172 @@
         ],
         "higherIsBetter": false
       }
+    },
+    {
+      "id": "security-01",
+      "area": "antipatterns",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Credentials or keys are committed in code, user input reaches queries, commands or files unchecked, and protected actions have no authorization check.",
+        "three": "No secrets are committed and most input is validated, but some entry points skip validation or authorization checks.",
+        "five": "Secrets live outside the code, every input is validated at the boundary, every protected action checks authorization, and these checks are tested."
+      }
+    },
+    {
+      "id": "security-02",
+      "area": "antipatterns",
+      "type": "measured",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "More than five dependencies are flagged by the audit as having known vulnerabilities.",
+        "three": "Two dependencies are flagged by the audit as having known vulnerabilities.",
+        "five": "The audit flags no dependency with a known vulnerability."
+      },
+      "measured": {
+        "toolId": "dependency-audit",
+        "thresholds": [
+          0,
+          1,
+          2,
+          5
+        ],
+        "higherIsBetter": false
+      }
+    },
+    {
+      "id": "dependencies-02",
+      "area": "architecture",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Dependency licences conflict with the project's own or are unknown, and the dependency list is large for what the project does.",
+        "three": "Licences are known and compatible, but the dependency list includes a few large packages for small needs.",
+        "five": "Every licence is known and compatible, the dependency list is small, and each package earns its place."
+      }
+    },
+    {
+      "id": "error-handling-01",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Failures are swallowed or crash the program, and callers cannot tell success from failure.",
+        "three": "The main failure paths are handled and reported, but some errors are ignored or lose their cause.",
+        "five": "Every failure path is handled on purpose, errors keep their cause, and the system degrades gracefully when a part fails."
+      }
+    },
+    {
+      "id": "error-handling-02",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Calls to other systems can wait forever, and failed calls are never retried or are retried without limit.",
+        "three": "Most calls to other systems have timeouts, and the common failures are retried, but some retries lack a limit or a pause.",
+        "five": "Every call to another system has a timeout, retries are limited and paused and only for safe operations, and the failure modes are tested."
+      }
+    },
+    {
+      "id": "observability-01",
+      "area": "architecture",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "The program prints unstructured text or nothing at all, and a failure leaves no trace to follow.",
+        "three": "Logs have levels and context for the main flows, but they are not structured and some failures go unlogged.",
+        "five": "Logs are structured with a correlation identifier, every failure is logged once with its context, and errors reach a reporting channel."
+      }
+    },
+    {
+      "id": "observability-02",
+      "area": "architecture",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There are no metrics or traces, so the health and speed of the running system cannot be seen.",
+        "three": "Basic health and request metrics exist, but there is no tracing across components.",
+        "five": "Metrics cover the key flows and resources, traces follow a request across components, and health checks are exposed."
+      }
+    },
+    {
+      "id": "performance-01",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Hot paths use quadratic or worse algorithms or repeat expensive work on every call.",
+        "three": "Hot paths are reasonable, with a few repeated computations or loops over large data that could be cheaper.",
+        "five": "Hot paths are known, use fitting algorithms and data structures, reuse expensive results, and the choices are backed by measurements."
+      }
+    },
+    {
+      "id": "performance-02",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Data is fetched in loops one record at a time, and memory, connections or handles grow without limit.",
+        "three": "Data access is mostly batched and resources are mostly released, with a few unbounded queries or leaks.",
+        "five": "Data access is batched and paginated, resources are bounded and released, and the design scales out without shared state."
+      }
+    },
+    {
+      "id": "documentation-01",
+      "area": "readability",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There is no README, or it does not say what the project is or how to run it.",
+        "three": "The README says what the project is and how to run it, but a newcomer needs outside help for setup or tests.",
+        "five": "A newcomer can clone, run and test the project in minutes from the README alone, which also names the entry points and how to contribute."
+      }
+    },
+    {
+      "id": "documentation-02",
+      "area": "readability",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Design decisions live only in people's heads and public interfaces have no documentation.",
+        "three": "Public interfaces are partly documented, and some design decisions are written down.",
+        "five": "Public interfaces are documented with examples, design decisions are recorded with their reasons, and the documents are kept current."
+      }
+    },
+    {
+      "id": "build-01",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Building needs undocumented manual steps, and dependency versions are not pinned, so builds differ between machines.",
+        "three": "One command builds and tests the project, but dependency versions are only partly pinned.",
+        "five": "One command builds and tests the project, dependencies are pinned in a lockfile, and the same inputs give the same build on any machine."
+      }
+    },
+    {
+      "id": "build-02",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "There is no automated pipeline, so tests and checks run only when someone remembers.",
+        "three": "A pipeline runs the tests on every change, but lint, security or coverage gates are missing, or failures do not block merging.",
+        "five": "A pipeline builds, tests, lints and scans every change, failures block merging, and delivery is automated and repeatable."
+      }
     }
   ],
   "evidenceRules": {
@@ -843,11 +1009,31 @@
       "tests-11": "coverage-02",
       "tests-12": "test-quality-02",
       "tests-13": "test-quality-02",
-      "safety-*": "clean-code-01"
+      "safety-*": "clean-code-01",
+      "safety-01": "performance-02",
+      "safety-03": "error-handling-01",
+      "safety-06": "performance-01",
+      "safety-08": "error-handling-02",
+      "safety-09": "error-handling-01",
+      "safety-10": "error-handling-01",
+      "safety-13": "security-01",
+      "safety-14": "security-01",
+      "safety-15": "security-01",
+      "safety-17": "security-01",
+      "safety-18": "security-01",
+      "safety-19": "security-01",
+      "safety-20": "security-01",
+      "safety-22": "security-01",
+      "safety-23": "security-01",
+      "safety-26": "observability-01",
+      "safety-27": "performance-02",
+      "safety-32": "error-handling-02",
+      "smells-25": "performance-01",
+      "arch-13": "performance-02"
     },
     "openCodeReview": {
       "bug": "clean-code-01",
-      "security": "clean-code-01",
+      "security": "security-01",
       "maintainability": "antipatterns-01",
       "*": "clean-code-01"
     }

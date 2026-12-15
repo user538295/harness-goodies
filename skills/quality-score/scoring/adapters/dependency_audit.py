@@ -5,7 +5,7 @@ fails (tool crash, unreadable output, a registry that cannot be reached) never s
 The tools only read manifests and the registry; `pip-audit` runs with `--disable-pip --no-deps`, so no project code or build script runs."""
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Dict, Tuple
 
 from scoring.adapters.base import OK, Measurement, MeasuringAdapter, VERSION_PATTERN
@@ -76,6 +76,7 @@ class DependencyAuditAdapter(MeasuringAdapter):
         super().__init__(which, run)
         self.online = online
         self._versions: Dict[str, str] = {}
+        self._audits: Dict[str, Measurement] = {}
 
     def available(self) -> bool:
         return any(self._which(ecosystem.executable) is not None for ecosystem in ECOSYSTEMS)
@@ -84,6 +85,12 @@ class DependencyAuditAdapter(MeasuringAdapter):
         return self.online
 
     def measure(self, project_path: str, item_id: str) -> Measurement:
+        """Every rubric item this tool measures (security and dependency health) reads the same count, so one project is looked up once."""
+        if project_path not in self._audits:
+            self._audits[project_path] = self._audit(project_path, item_id)
+        return replace(self._audits[project_path], itemId=item_id)
+
+    def _audit(self, project_path: str, item_id: str) -> Measurement:
         if not self.online:
             return self.unavailable(item_id)
         found = [ecosystem for ecosystem in ECOSYSTEMS if os.path.isfile(os.path.join(project_path, ecosystem.manifest))]

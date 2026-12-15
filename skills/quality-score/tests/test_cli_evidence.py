@@ -81,7 +81,7 @@ class BuildEvidenceTest(CliCase):
         self.assertEqual(("ran", "ran"), (info["clean-code-review"], info["open-code-review"]))
         self.assertIn("clean-code-review solid-05", scores["solid-05"][EVIDENCE_COLUMN])
         self.assertIn("app/main.py:1", scores["solid-05"][EVIDENCE_COLUMN])
-        self.assertIn("open-code-review security", scores["clean-code-01"][EVIDENCE_COLUMN])
+        self.assertIn("open-code-review security", scores["security-01"][EVIDENCE_COLUMN])
 
     def test_failing_ocr_and_unreadable_findings_add_notes_and_the_run_completes(self):
         runner = Runner(ProcessResult(1, "", "no provider configured\n"))

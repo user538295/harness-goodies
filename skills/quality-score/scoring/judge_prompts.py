@@ -1,7 +1,8 @@
 """Judge slicing and prompts (contract C5). Every readable text file of the project goes to exactly one slice, in the detector's deterministic walk order (folder by
 folder, names sorted inside a folder); a slice closes when the next file would push it past SLICE_TOKEN_BUDGET estimated tokens (a single larger file gets a slice
 of its own), so a large repository splits across parallel judging agents. A prompt is generated from the rubric: each applicable
-item with its id, area and 1/3/5 anchors, the slice's files and the result shape the evidence validator expects."""
+item with its id, area and 1/3/5 anchors (and, for an item that lists them, the measured signals gathered by `scoring.signals`), the
+slice's files and the result shape the evidence validator expects."""
 import os
 from dataclasses import dataclass
 from typing import Tuple
@@ -12,6 +13,8 @@ from scoring.rubric import applies
 
 SLICE_TOKEN_BUDGET = 60000
 SLICE_ID_PREFIX = "slice-"
+SIGNALS_HEADER = ("Measured signals (hints to check in the code, never a score by themselves; do not re-score here what another item "
+                  "already covers):")
 RESULT_SHAPE = """Return one JSON object and nothing else:
 {
   "sliceId": "<the slice id above>",
@@ -76,8 +79,10 @@ def judged_items(rubric, layers, measured_ids=()):
     return tuple(item for item in rubric.items if item.id not in measured and applies(item, layers))
 
 
-def build_prompt(rubric, layers, slice_, project_path, measured_ids=()):
-    """The judging prompt of one slice; file paths are relative to `project_path`, printed as the project root."""
+def build_prompt(rubric, layers, slice_, project_path, measured_ids=(), signals=None):
+    """The judging prompt of one slice; file paths are relative to `project_path`, printed as the project root. `signals` maps a signal id
+    to its prompt lines; an item that lists a signal id found there gets those lines under its anchors."""
+    signals = signals or {}
     area_names = {area.id: area.name for area in rubric.areas}
     lines = ["You judge one slice of a codebase against quality rubric items. Score each item from 1 to 5 using its anchors, "
              "or leave the score out and set notApplicable to true when it does not apply (never write \"N/A\" as a score).",
@@ -89,5 +94,8 @@ def build_prompt(rubric, layers, slice_, project_path, measured_ids=()):
     for item in judged_items(rubric, layers, measured_ids):
         lines.extend(["", "%s (area: %s)" % (item.id, area_names[item.area]), "  1: %s" % item.anchors.one,
                       "  3: %s" % item.anchors.three, "  5: %s" % item.anchors.five])
+        given = [line for signal_id in item.signals for line in signals.get(signal_id, ())]
+        if given:
+            lines.extend(["  " + SIGNALS_HEADER, *("  - " + line for line in given)])
     lines.extend(["", RESULT_SHAPE])
     return "\n".join(lines)
