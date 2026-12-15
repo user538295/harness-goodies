@@ -43,8 +43,8 @@ run_suite() {
   # A copy without the probe file: SKILL.md only.
   mkbare() { mkdir -p "$1"; printf -- '---\nname: %s\n---\n' "$NAME" > "$1/SKILL.md"; }
 
-  # resolve <home> [cwd] → prints the BASE the loop picks (empty when nothing matched)
-  resolve() {
+  # locate_base <home> [cwd] → prints the BASE the loop picks (empty when nothing matched)
+  locate_base() {
     local home="$1" cwd="${2:-}"
     [ -n "$cwd" ] || cwd="$(mktemp -d "$WORKROOT/project.XXXXXX")"
     (cd "$cwd" && env HOME="$home" "$VAR=${OVERRIDE:-}" bash -c "$LOOP"$'\nprintf %s "$BASE"')
@@ -66,67 +66,67 @@ run_suite() {
   ( t "$NAME: each user-level root resolves: Claude Code, Cursor, OpenCode, omp, Codex, shared"
     for root in .agents/skills .claude/skills .cursor/skills .config/opencode/skills .omp/agent/skills .codex/skills; do
       H="$(newhome)"; mkpackage "$H/$root/$NAME"
-      assert_eq "$(resolve "$H")" "$H/$root/$NAME"
+      assert_eq "$(locate_base "$H")" "$H/$root/$NAME"
     done )
 
   ( t "$NAME: a copy without $PROBE is skipped at every user-level root in favour of the plugin cache"
     for root in .agents/skills .claude/skills .cursor/skills .config/opencode/skills .omp/agent/skills .codex/skills; do
       H="$(newhome)"; mkbare "$H/$root/$NAME"
       mkpackage "$H/.claude/plugins/cache/u/claude-goodies/1.20.0/skills/$NAME"
-      assert_eq "$(resolve "$H")" "$H/.claude/plugins/cache/u/claude-goodies/1.20.0/skills/$NAME"
+      assert_eq "$(locate_base "$H")" "$H/.claude/plugins/cache/u/claude-goodies/1.20.0/skills/$NAME"
     done )
 
   ( t "$NAME: each project-level root resolves and beats a user-level copy"
     for root in .agents/skills .claude/skills .cursor/skills .opencode/skills .codex/skills; do
       H="$(newhome)"; mkpackage "$H/.agents/skills/$NAME"
       P="$(mktemp -d "$WORKROOT/project.XXXXXX")"; mkpackage "$P/$root/$NAME"
-      assert_eq "$(resolve "$H" "$P")" "$root/$NAME"
+      assert_eq "$(locate_base "$H" "$P")" "$root/$NAME"
     done )
 
   ( t "$NAME: $VAR beats every discovered copy, and is ignored without $PROBE"
     H="$(newhome)"; mkpackage "$H/.agents/skills/$NAME"
     O="$(mktemp -d "$WORKROOT/override.XXXXXX")"; mkpackage "$O"
-    assert_eq "$(OVERRIDE="$O" resolve "$H")" "$O"
+    assert_eq "$(OVERRIDE="$O" locate_base "$H")" "$O"
     B="$(mktemp -d "$WORKROOT/bare-override.XXXXXX")"; mkbare "$B"
-    assert_eq "$(OVERRIDE="$B" resolve "$H")" "$H/.agents/skills/$NAME" )
+    assert_eq "$(OVERRIDE="$B" locate_base "$H")" "$H/.agents/skills/$NAME" )
 
   ( t "$NAME: a dangling skill-root link is skipped, a valid one followed"
     H="$(newhome)"; mkdir -p "$H/.claude/skills"
     ln -s "$H/missing/$NAME" "$H/.claude/skills/$NAME"
     mkpackage "$H/.claude/plugins/cache/u/claude-goodies/1.20.0/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$H/.claude/plugins/cache/u/claude-goodies/1.20.0/skills/$NAME"
+    assert_eq "$(locate_base "$H")" "$H/.claude/plugins/cache/u/claude-goodies/1.20.0/skills/$NAME"
     H="$(newhome)"; mkpackage "$H/real/$NAME"; mkdir -p "$H/.claude/skills"
     ln -s "$H/real/$NAME" "$H/.claude/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$H/.claude/skills/$NAME" )
+    assert_eq "$(locate_base "$H")" "$H/.claude/skills/$NAME" )
 
   ( t "$NAME: Claude Code, omp, and Codex caches pick the newest version by version sort"
     H="$(newhome)"
     mkpackage "$H/.claude/plugins/cache/u/claude-goodies/1.9.0/skills/$NAME"
     mkpackage "$H/.claude/plugins/cache/u/claude-goodies/1.10.0/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$H/.claude/plugins/cache/u/claude-goodies/1.10.0/skills/$NAME"
+    assert_eq "$(locate_base "$H")" "$H/.claude/plugins/cache/u/claude-goodies/1.10.0/skills/$NAME"
     H="$(newhome)"
     mkpackage "$H/.omp/plugins/cache/plugins/u___omp-goodies___1.9.0/skills/$NAME"
     mkpackage "$H/.omp/plugins/cache/plugins/u___omp-goodies___1.10.0/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$H/.omp/plugins/cache/plugins/u___omp-goodies___1.10.0/skills/$NAME"
+    assert_eq "$(locate_base "$H")" "$H/.omp/plugins/cache/plugins/u___omp-goodies___1.10.0/skills/$NAME"
     H="$(newhome)"
     mkpackage "$H/.codex/plugins/cache/u/codex-goodies/1.9.0/skills/$NAME"
     mkpackage "$H/.codex/plugins/cache/u/codex-goodies/1.10.0/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$H/.codex/plugins/cache/u/codex-goodies/1.10.0/skills/$NAME" )
+    assert_eq "$(locate_base "$H")" "$H/.codex/plugins/cache/u/codex-goodies/1.10.0/skills/$NAME" )
 
   ( t "$NAME: Cursor and OpenCode caches pick the most recently installed copy"
     H="$(newhome)"; C="$H/.cursor/plugins/cache/u/cursor-goodies"
     mkpackage "$C/0000/skills/$NAME"; touch -t 202001010000 "$C/0000/skills/$NAME"
     mkpackage "$C/ffff/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$C/ffff/skills/$NAME"
+    assert_eq "$(locate_base "$H")" "$C/ffff/skills/$NAME"
     H="$(newhome)"; C="$H/.cache/opencode/npm/git-harness-goodies-abc"
     mkpackage "$C/1/node_modules/opencode-goodies/skills/$NAME"
     touch -t 202001010000 "$C/1/node_modules/opencode-goodies/skills/$NAME"
     mkpackage "$C/2/node_modules/opencode-goodies/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$C/2/node_modules/opencode-goodies/skills/$NAME" )
+    assert_eq "$(locate_base "$H")" "$C/2/node_modules/opencode-goodies/skills/$NAME" )
 
   ( t "$NAME: HOME with a space in its path still resolves"
     H="$(newhome)/my home"; mkpackage "$H/.agents/skills/$NAME"
-    assert_eq "$(resolve "$H")" "$H/.agents/skills/$NAME" )
+    assert_eq "$(locate_base "$H")" "$H/.agents/skills/$NAME" )
 
   ( t "$NAME: the block prints the newest plugin-cache copy and exits 0 with nothing on stderr"
     H="$(newhome)"; mkbare "$H/.claude/skills/$NAME"

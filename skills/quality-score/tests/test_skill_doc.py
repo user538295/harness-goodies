@@ -114,6 +114,16 @@ class SkillDocTest(unittest.TestCase):
         self.assertRegex(text, r"(?i)continue with Step 3")
         self.assertEqual([], QUESTION_WORDING.findall(text))
 
+    def test_skill_doc_keeps_the_start_folder_for_every_command(self):
+        sentence = re.search(r"(?i)[^.\n]*never `cd`[^.\n]*\.", skill_text())
+        self.assertIsNotNone(sentence, "SKILL.md does not forbid changing the current folder")
+        self.assertRegex(sentence.group(0), r"(?i)`\$BASE`")
+        self.assertRegex(sentence.group(0), r"(?i)audited project")
+        self.assertRegex(sentence.group(0), r"(?i)workbook")
+        judging = JUDGE_STEP.search(skill_text()).group("body")
+        self.assertRegex(judging, r"(?i)<project root>/<file>")
+        self.assertRegex(judging, r"(?i)never by changing into the project")
+
     def test_skill_doc_frontmatter_is_portable_and_links_resolve(self):
         text = skill_text()
         self.assertEqual(set(), frontmatter_keys(text) - PORTABLE_KEYS)

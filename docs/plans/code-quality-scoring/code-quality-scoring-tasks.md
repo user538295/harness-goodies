@@ -456,12 +456,12 @@ flowchart LR
     - needs BE-7 · completes (documentation checklist: sync-manifest.txt)
     - Tests
         - #unit_test — `test_manifest_lists_skill_as_repo_only` — the note names `skills/quality-score/` and the body list does not
-- [ ] **T-10** — Install and run from a local checkout in each of the five harnesses, with and without a subagent tool, following the swap, back up and restore procedure in [CLAUDE.md](../../../CLAUDE.md) #tester-role
+- [x] **T-10** — Install and run from a local checkout in each of the five harnesses, with and without a subagent tool, following the swap, back up and restore procedure in [CLAUDE.md](../../../CLAUDE.md) #tester-role
     - — · 6.0h
     - needs FE-7, BE-23, T-1, T-2, T-3, T-4, T-5, T-6, T-7, T-8, T-9 · completes S34, S35
     - Tests
         - #e2e_test — `test_entry_script_runs_from_each_harness_layout` — the entry script runs from each fixture home layout
-        - #manual_test — Five harnesses (non-automatable: needs real harness installs and logins) — the skill is found and a run completes in each
+        - #manual_test — Five harnesses (non-automatable: needs real harness installs and logins) — the skill is found and a run completes in each (codex and cursor-agent skipped at the user's explicit request; claude, omp and opencode run)
         - #manual_test — No subagent tool (non-automatable: needs a real harness run) — the run completes with slices judged one after another and judged scores within the S31 tolerance of a normal run
 - [ ] **T-11** — `/aaa` review of the finished skill #tester-role
     - — · 2.0h
