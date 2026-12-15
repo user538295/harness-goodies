@@ -43,7 +43,7 @@ class DetectTests(DetectorTestCase):
         profile = detect(self.root, self.env)
         self.assertEqual(("Python", "SQL", "TypeScript"), profile.languages)
         self.assertTrue(all([profile.layers.ui, profile.layers.database, profile.layers.api, profile.layers.tests]))
-        self.assertFalse(profile.layers.personal_data)
+        self.assertTrue(profile.layers.personal_data)  # routes/users.py
 
     def test_detect_plain_library_has_no_layers(self):
         make_files(self.root, {"lib/core.py": "x = 1\n"})
@@ -84,6 +84,27 @@ class DetectTests(DetectorTestCase):
         size = detect(self.root, self.env).size
         self.assertEqual(2, size.lines)
         self.assertEqual(70002 // 4, size.estimated_tokens)
+
+    def test_detect_personal_data_flag(self):
+        make_files(self.root, {"src/math.py": "x\n", "src/Parser.java": "x\n"})
+        self.assertFalse(detect(self.root, self.env).layers.personal_data)
+        for relative in ("src/customers.py", "models/UserProfile.java", "legal/gdpr/notes.txt", "db/patient_records.sql", "app/signup/form.ts"):
+            with self.subTest(relative=relative):
+                other = os.path.join(self.sandbox, "pd-" + relative.replace("/", "-"))
+                make_files(other, {relative: "x\n"})
+                self.assertTrue(detect(other, self.env).layers.personal_data)
+
+    def test_detect_personal_data_matches_whole_words_only(self):
+        make_files(self.root, {"src/username_parser.py": "x\n", "src/emailer.py": "x\n", "src/superuserless.py": "x\n"})
+        self.assertFalse(detect(self.root, self.env).layers.personal_data)
+
+    def test_detect_monorepo_is_one_project_with_every_language_and_layer(self):
+        make_files(self.root, {"services/api/main.go": "x\n", "services/api/routes/a.go": "x\n", "web/app/App.tsx": "x\n",
+                               "tools/build.py": "x\n", "db/migrations/001.sql": "x\n", "web/app/App.test.tsx": "x\n"})
+        profile = detect(self.root, self.env)
+        self.assertEqual("my-shop", profile.name)
+        self.assertEqual(("Go", "Python", "SQL", "TypeScript"), profile.languages)
+        self.assertTrue(all([profile.layers.ui, profile.layers.database, profile.layers.api, profile.layers.tests]))
 
     def test_detect_matches_folder_names_case_insensitively(self):
         make_files(self.root, {"App.Tests/Case.cs": "x\n", "Db/Migrations/001.cs": "x\n", "Web/Controllers/Home.cs": "x\n",

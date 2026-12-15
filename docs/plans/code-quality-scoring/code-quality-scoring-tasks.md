@@ -240,7 +240,7 @@ flowchart LR
         - #unit_test — `test_all_not_applicable_area_is_left_out_of_overall` — no divide by zero
         - #unit_test — `test_test_items_are_never_not_applicable` — a project with no tests still scores its test items
         - #integration_test — `test_library_fixture_summary_shows_scored_xOf_y` — a library fixture shows the right counts in Summary
-- [ ] **BE-9** — Detector: multi-language and monorepo projects as one project, and the personal-data flag #backend-role
+- [x] **BE-9** — Detector: multi-language and monorepo projects as one project, and the personal-data flag #backend-role
     - Interface Adapter · 3.0h
     - needs BE-2, BE-7, BE-8 · completes S3, S19
     - Tests

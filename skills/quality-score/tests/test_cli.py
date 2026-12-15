@@ -141,6 +141,32 @@ class FlowTest(CliCase):
         statuses = [row[4] for row in scores.iter_rows(min_row=2, values_only=True)]
         self.assertEqual(len(shipped.items) - len(applicable), statuses.count("notApplicable"))
 
+    def build_workbook(self, files):
+        make_files(self.project, files)
+        plan = self.plan()
+        results = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + results)
+        self.assertEqual((0, ""), (code, err))
+        return load_workbook(out.splitlines()[0], data_only=True)
+
+    def test_monorepo_run_run_info_lists_languages_and_layers(self):
+        workbook = self.build_workbook({"services/api/main.go": "package main\n", "services/api/routes/a.go": "package a\n",
+                                        "web/App.tsx": "x\n", "db/migrations/001.sql": "select 1;\n"})
+        info = {row[0]: row[1] for row in workbook["Run Info"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual("demo", info["Project"])
+        for language in ("Go", "Python", "SQL", "TypeScript"):
+            self.assertIn(language, info["Languages"])
+        for layer in ("ui", "database", "api", "tests"):
+            self.assertIn(layer, info["Layers"])
+
+    def test_no_personal_data_marks_privacy_item_not_applicable(self):
+        statuses = {row[0]: row[4] for row in self.build_workbook({})["Scores"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual("notApplicable", statuses["database-02"])
+
+    def test_personal_data_signals_make_privacy_item_applicable(self):
+        statuses = {row[0]: row[4] for row in self.build_workbook({"app/customers.py": "X = 1\n"})["Scores"].iter_rows(min_row=2, values_only=True)}
+        self.assertNotEqual("notApplicable", statuses["database-02"])
+
     def test_build_notes_unread_files(self):
         plan = self.plan()
         [path] = self.write_results(plan, self.cwd)

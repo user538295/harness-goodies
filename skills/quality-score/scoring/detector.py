@@ -1,7 +1,9 @@
 """Project detector (contract C2): what a run knows about the project before scoring. It reads the folder tree without
-following links, in chunks, and `personal_data` is always False."""
+following links, in chunks. `personal_data` is set when a folder or file name carries a personal-data word
+(see PERSONAL_DATA_WORDS)."""
 import codecs
 import os
+import re
 import stat
 from dataclasses import dataclass
 from typing import Optional, Tuple
@@ -38,6 +40,10 @@ TEST_FILE_PREFIX = "test_"
 TEST_NAME_SUFFIXES = ("_test", "_tests")
 TEST_CASE_SUFFIXES = ("Test", "Tests")  # FooTest.java, FooTests.swift
 TEST_INFIXES = (".test.", ".spec.")
+PERSONAL_DATA_WORDS = frozenset({
+    "user", "users", "customer", "customers", "patient", "patients", "profile", "profiles", "signup", "login", "email",
+    "gdpr", "pii", "privacy", "consent", "personal"})
+WORD_BOUNDARY = re.compile(r"[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])")  # separators and camelCase humps split a name into words
 CHARS_PER_TOKEN = 4  # the usual rough estimate for source text
 CHUNK_BYTES = 64 * 1024
 NULL_BYTE = b"\x00"
@@ -87,8 +93,10 @@ def detect(project_path, environment):
         if extension in LANGUAGES:
             languages.add(LANGUAGES[extension])
         found.update(_layers_of(name, extension, parts))
+        if _names_personal_data(os.path.relpath(folder, root), os.path.splitext(name)[0]):
+            found.add("personal_data")
     layers = Layers(ui="ui" in found, database="database" in found, api="api" in found, tests="tests" in found,
-                    personal_data=False)
+                    personal_data="personal_data" in found)
     return ProjectProfile(os.path.basename(root), _commit(root, environment), tuple(sorted(languages)), layers,
                           Size(files, lines, characters // CHARS_PER_TOKEN))
 
@@ -164,6 +172,11 @@ def _layers_of(name, extension, folders):
             or lowered.startswith(TEST_FILE_PREFIX) or stem.lower().endswith(TEST_NAME_SUFFIXES)
             or stem.endswith(TEST_CASE_SUFFIXES) or any(infix in lowered for infix in TEST_INFIXES)):
         yield "tests"
+
+
+def _names_personal_data(folder, stem):
+    words = {word.lower() for word in WORD_BOUNDARY.split(os.path.join(folder, stem)) if word}
+    return not words.isdisjoint(PERSONAL_DATA_WORDS)
 
 
 def _commit(root, environment):
