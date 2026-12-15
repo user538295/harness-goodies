@@ -3,7 +3,7 @@ lines on stderr and an exit code (0 ok, 1 runtime error, 2 bad arguments)."""
 import json
 import os
 
-from scoring import judge_prompts, rubric as rubric_module, workdir
+from scoring import judge_prompts, rubric as rubric_module, run_info, workdir
 from scoring.aggregate import build_rows, summarize
 from scoring.arguments import ArgumentError, parse
 from scoring.detector import detect
@@ -55,7 +55,8 @@ def _plan(invocation, environment, skill_dir):
     prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project) for part in plan.slices}
     workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source), source, prompts)
     slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
-    return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files)}), []
+    warning = run_info.warn(profile)
+    return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files)}), [warning.message] if warning else []
 
 
 def _read_result(path):
@@ -98,7 +99,7 @@ def _build(invocation, environment, skill_dir):
     files_read = len(assigned.intersection(name for result in results for name in result.filesRead))
     profile = run_plan.profile
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
-                   workdir.layer_names(profile.layers), (), (), files_read)
+                   workdir.layer_names(profile.layers), (), (), files_read, run_info.size_facts(profile))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
     return "%s\noverall score: %s\n" % (path, overall), _notes(merged.shortfalls, run_plan.slice_plan.skipped_files)

@@ -51,6 +51,7 @@ class RunInfo:
     toolsRan: Tuple[str, ...]
     onlineChecks: Tuple[str, ...]
     filesRead: int
+    sizeFacts: Tuple[Tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -159,7 +160,7 @@ def _write_run_info(sheet, info):
     fields = (("Date", info.date.strftime(DATE_FORMAT)), ("Project", info.project), ("Commit", info.commit or NO_COMMIT),
               ("Rubric version", info.rubricVersion), ("Languages", LIST_SEPARATOR.join(info.languages)),
               ("Layers", LIST_SEPARATOR.join(info.layers)), ("Tools ran", LIST_SEPARATOR.join(info.toolsRan)),
-              ("Online checks", LIST_SEPARATOR.join(info.onlineChecks)), ("Files read", info.filesRead))
+              ("Online checks", LIST_SEPARATOR.join(info.onlineChecks)), ("Files read", info.filesRead), *info.sizeFacts)
     for index, field in enumerate(fields, start=FIRST_DATA_ROW):
         _put(sheet, index, field)
 

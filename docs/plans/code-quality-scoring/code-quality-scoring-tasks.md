@@ -257,7 +257,7 @@ flowchart LR
 
 ### Phase 3 · Get a size and cost warning before a very large run *(the run warns and continues without asking)*
 
-- [ ] **BE-10** — Size advisor in `scoring/run_info.py`: named size and cost thresholds, advisory warning text, and the size and cost facts added to Run Info #backend-role
+- [x] **BE-10** — Size advisor in `scoring/run_info.py`: named size and cost thresholds, advisory warning text, and the size and cost facts added to Run Info #backend-role
     - Use Case · 3.0h
     - needs BE-2, BE-7 · completes S4
     - Tests
