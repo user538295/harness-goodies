@@ -187,9 +187,18 @@ def write(workbook_input: WorkbookInput, output_folder: str, now: Callable[[], d
         workbook.save(path)
         inject_cached_values(path, {SUMMARY_SHEET: summary_cache(workbook_input.summary)}, SHEET_TITLES)
     except BaseException:
-        os.remove(path)  # the reserved file is ours and holds nothing usable: a failed run must not leave a broken workbook in the folder
+        _discard(path)
         raise
     return path
+
+
+def _discard(path):
+    """Removes the file `_reserve_path` created: it is ours and holds nothing usable, and a failed run must not leave a broken workbook in
+    the folder. A file that cannot be removed must not hide the failure that led here."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def _reserve_path(folder, project, date, now):

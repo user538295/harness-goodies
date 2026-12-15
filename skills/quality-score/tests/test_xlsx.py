@@ -81,6 +81,11 @@ class FileNameTest(FolderTestCase):
                 write(make_input(), self.folder)
         self.assertEqual([], os.listdir(self.folder))
 
+    def test_a_file_that_cannot_be_removed_does_not_hide_why_the_write_failed(self):
+        with mock.patch.object(Workbook, "save", side_effect=OSError("disk full")), mock.patch.object(xlsx_writer.os, "remove", side_effect=PermissionError):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                write(make_input(), self.folder)
+
     def test_failed_cache_injection_leaves_no_workbook_or_temporary_file_behind(self):
         with mock.patch.object(xlsx_writer, "inject_cached_values", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
