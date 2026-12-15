@@ -924,6 +924,107 @@
         "three": "A pipeline runs the tests on every change, but lint, security or coverage gates are missing, or failures do not block merging.",
         "five": "A pipeline builds, tests, lints and scans every change, failures block merging, and delivery is automated and repeatable."
       }
+    },
+    {
+      "id": "dead-code-01",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Unused functions, files, exports and feature flags are left everywhere, and nobody can say which code still runs.",
+        "three": "Most code is in use, with a few unused functions or stale flags that are known and waiting for removal.",
+        "five": "Nothing unused or unreachable remains: every function, export, file and flag is reached from a real entry point, and removed features leave no trace."
+      }
+    },
+    {
+      "id": "dead-code-02",
+      "area": "code-structure",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Declared dependencies that nothing imports, committed build output, vendored copies and generated files make the project far larger than its code needs.",
+        "three": "A few unused dependencies or generated files are committed, but the project is mostly as large as its code needs.",
+        "five": "Every declared dependency is imported, build output and generated files stay out of the repository, and no layer exists only to pass calls along."
+      }
+    },
+    {
+      "id": "privacy-01",
+      "area": "architecture",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "personalData",
+      "anchors": {
+        "one": "Personal data is collected without need or consent and handed to third parties and trackers that the project never discloses.",
+        "three": "Collected personal data is mostly needed and its use is stated, but consent or the list of third-party recipients is incomplete.",
+        "five": "Only the personal data a feature needs is collected, with consent where required, and every third-party recipient is listed and limited to what it needs."
+      }
+    },
+    {
+      "id": "privacy-02",
+      "area": "architecture",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "personalData",
+      "anchors": {
+        "one": "Real personal data sits in fixtures, seeds and dumps in the repository, and identifiers show up in URLs, error reports and analytics events.",
+        "three": "Test data is mostly synthetic, but a few real identifiers remain, or personal data still reaches some error reports or analytics events.",
+        "five": "All test data is synthetic, and personal data is removed or replaced by pseudonyms before it reaches URLs, error reports and analytics."
+      }
+    },
+    {
+      "id": "agent-nav-01",
+      "area": "readability",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "No file tells an agent how to build, test or run the project or which conventions to follow, so it has to guess.",
+        "three": "A README or agent file gives the basic commands, but the layout, the conventions or the verification steps are missing or out of date.",
+        "five": "A current agent instruction file gives the build, test and run commands, the layout and the conventions, and every command in it works as written."
+      }
+    },
+    {
+      "id": "agent-nav-02",
+      "area": "readability",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Names are generic, files hold many concepts and one feature is spread over unrelated folders, so an agent cannot find code by searching.",
+        "three": "Most features can be found by searching their name, but a few files are too large or too generically named to find or read in one pass.",
+        "five": "Searching a feature's name lands on the one small file that implements it, folders and names are predictable, and no file is too large to read in one pass."
+      }
+    },
+    {
+      "id": "agent-nav-03",
+      "area": "readability",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "No fast automated check exists, so an agent cannot tell whether its change broke anything without asking a human.",
+        "three": "Tests or a linter exist, but running them is slow or unclear, or their failures do not say what went wrong.",
+        "five": "One documented command runs the tests, type checks and lint in seconds, and each failure names the file, the line and the expectation that broke."
+      }
+    },
+    {
+      "id": "ai-slop-01",
+      "area": "antipatterns",
+      "type": "judged",
+      "extra": true,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "The code reads as unreviewed generated output: comments that restate the code, imports and calls to things that do not exist, stubs left in, and near-identical blocks pasted again and again.",
+        "three": "Most code reads as written with intent, but some restating comments, needless defensive code, stubs or unverified imports show that parts were not fully reviewed.",
+        "five": "Every file reads as the work of someone who understood the problem: imports and calls are real, nothing is stubbed, comments add information, and similar code is shared instead of pasted."
+      },
+      "signals": [
+        "duplication",
+        "unresolvable-imports",
+        "stub-markers"
+      ]
     }
   ],
   "evidenceRules": {
