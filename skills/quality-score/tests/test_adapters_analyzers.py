@@ -3,9 +3,10 @@ import json
 import os
 import stat
 import unittest
+from unittest import mock
 
 from scoring import rubric as rubric_module
-from scoring.adapters import measuring_adapters
+from scoring.adapters import measuring_adapters, scans
 from scoring.adapters.base import UNAVAILABLE, measure_items
 from scoring.adapters.complexity import ComplexityAdapter
 from scoring.adapters.cycles import CycleAdapter
@@ -161,6 +162,13 @@ class ScanTest(RubricFileTestCase):
         self.assertEqual(found.name, UNRESOLVABLE_IMPORTS)
         self.assertEqual(found.count, 6)
         self.assertEqual(list(found.evidence), ["app/main.py:6", "app/main.py:7", "app/main.py:8", "web/src/a.ts:6", "web/src/a.ts:7"])  # capped
+
+    def test_import_scan_finds_the_standard_library_where_python_lists_no_stdlib_names(self):
+        # `sys.stdlib_module_names` is Python 3.10+; the stock macOS python3 is 3.9, where the scan must not fail on it
+        files = {"m.py": "import os\nimport json\nimport totally_made_up_pkg\n"}
+        with mock.patch.object(scans, "STDLIB_MODULES", frozenset()):
+            found = self.scan(scan_unresolvable_imports, files)
+        self.assertEqual((found.count, list(found.evidence)), (1, ["m.py:3"]))
 
     def test_import_scan_ignores_guarded_optional_and_declared_imports(self):
         files = {"setup.cfg": "[options]\ninstall_requires =\n    requests>=2\n    some-dist\n",

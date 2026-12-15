@@ -41,6 +41,8 @@ PARENT = ".."
 IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
 STUB_DECORATORS = frozenset({"abstractmethod", "overload"})
 STUB_CLASS_BASES = frozenset({"Protocol"})
+# `sys.stdlib_module_names` exists from Python 3.10; before it the standard library is found by `_installed` like any installed module
+STDLIB_MODULES = getattr(sys, "stdlib_module_names", frozenset())
 SCRIPT_IMPORT = re.compile(r"""(?:\bfrom\s+|\bimport\s+|\brequire\s*\(\s*|\bimport\s*\(\s*)(['"])([^'"\n]+)\1""")
 SCRIPT_COMMENT_STARTS = ("//", "*", "/*")
 CONFIG_BASE_URL = re.compile(r'"baseUrl"\s*:\s*"([^"]+)"')
@@ -244,7 +246,7 @@ def _python_import_hits(relative, tree, manifests) -> List[str]:
 
 
 def _python_top_resolves(top, manifests):
-    return top in sys.stdlib_module_names or top in manifests.local_modules or _installed(top) or manifests.declares_python(top)
+    return top in STDLIB_MODULES or top in manifests.local_modules or _installed(top) or manifests.declares_python(top)
 
 
 def _relative_python_resolves(relative, node, manifests):
