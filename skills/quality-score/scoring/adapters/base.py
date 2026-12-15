@@ -25,14 +25,17 @@ class Measurement:
     tool: str
     toolVersion: Optional[str] = None
     evidence: Optional[str] = None
+    note: Optional[str] = None  # why an unavailable measurement is unavailable, when the user should be told
 
 
 @dataclass(frozen=True)
 class MeasureOutcome:
-    """What the measure step hands on: the scored results, and the Run Info lists of tools that ran and of those that checked online."""
+    """What the measure step hands on: the scored results, the Run Info lists of tools that ran and of those that checked online, and the
+    notes of measurements that failed (the run goes on without them)."""
     results: Tuple[MeasuredResult, ...]
     toolsRan: Tuple[str, ...]
     onlineChecks: Tuple[str, ...]
+    notes: Tuple[str, ...] = ()
 
 
 def score_for(spec: MeasuredSpec, value: float) -> int:
@@ -73,8 +76,8 @@ class MeasuringAdapter:
     def ok(self, item_id: str, value: float, project_path: str, evidence: Optional[str] = None) -> Measurement:
         return Measurement(item_id, OK, value, self.tool_id, self.version(project_path), evidence)
 
-    def unavailable(self, item_id: str) -> Measurement:
-        return Measurement(item_id, UNAVAILABLE, None, self.tool_id)
+    def unavailable(self, item_id: str, note: Optional[str] = None) -> Measurement:
+        return Measurement(item_id, UNAVAILABLE, None, self.tool_id, note=note)
 
 
 def _label(measurement: Measurement) -> str:
@@ -88,7 +91,7 @@ def _number(value: float) -> str:
 def measure_items(rubric: Rubric, adapters: Iterable[MeasuringAdapter], project_path: str, network_allowed: bool = False) -> MeasureOutcome:
     """Measures every measured rubric item that has an available adapter (network adapters only when `network_allowed`)."""
     by_tool = {adapter.tool_id: adapter for adapter in adapters}
-    results, ran, online = [], [], []
+    results, ran, online, notes = [], [], [], []
     for item in rubric.items:
         if item.type != MEASURED:
             continue
@@ -97,6 +100,8 @@ def measure_items(rubric: Rubric, adapters: Iterable[MeasuringAdapter], project_
             continue
         measurement = adapter.measure(project_path, item.id)
         if measurement.status != OK or measurement.value is None:
+            if measurement.note:
+                notes.append(measurement.note)
             continue
         label = _label(measurement)
         results.append(MeasuredResult(item.id, score_for(item.measured, measurement.value), measurement.evidence or "",
@@ -104,4 +109,4 @@ def measure_items(rubric: Rubric, adapters: Iterable[MeasuringAdapter], project_
         for names in (ran, online) if adapter.requires_network() else (ran,):
             if label not in names:
                 names.append(label)
-    return MeasureOutcome(tuple(results), tuple(ran), tuple(online))
+    return MeasureOutcome(tuple(results), tuple(ran), tuple(online), tuple(notes))

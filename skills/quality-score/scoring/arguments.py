@@ -1,15 +1,16 @@
 """The command line of `quality_score.py`: `detect [PATH]`, `plan [PATH]`, `validate --work-dir DIR RESULT...` and
-`build --work-dir DIR RESULT... [--rescore RESULT...]`."""
+`build --work-dir DIR RESULT... [--rescore RESULT...] [--online]`; `--online` is the opt-in for online dependency lookups."""
 from dataclasses import dataclass
 from typing import Tuple
 
 CURRENT_FOLDER = "."
 WORK_DIR_OPTION = "--work-dir"
 RESCORE_OPTION = "--rescore"
+ONLINE_OPTION = "--online"
 PATH_COMMANDS = ("detect", "plan")
 RESULT_COMMANDS = ("validate", "build")
 USAGE = ("usage: quality_score.py detect [PATH] | plan [PATH] | validate --work-dir DIR RESULT.json... | "
-         "build --work-dir DIR RESULT.json... [--rescore RESULT.json...]")
+         "build --work-dir DIR RESULT.json... [--rescore RESULT.json...] [--online]")
 
 
 class ArgumentError(Exception):
@@ -23,6 +24,7 @@ class Invocation:
     work_dir: str = ""
     results: Tuple[str, ...] = ()
     rescores: Tuple[str, ...] = ()
+    online: bool = False
 
 
 def parse(argv) -> Invocation:
@@ -37,7 +39,7 @@ def parse(argv) -> Invocation:
 
 
 def _parse_results(command, rest):
-    work_dir, results, rescores, target = "", [], [], None
+    work_dir, results, rescores, target, online = "", [], [], None, False
     index = 0
     while index < len(rest):
         word = rest[index]
@@ -50,6 +52,10 @@ def _parse_results(command, rest):
             if command != "build":
                 raise ArgumentError("%s only belongs to build" % RESCORE_OPTION)
             target = rescores
+        elif word == ONLINE_OPTION:
+            if command != "build":
+                raise ArgumentError("%s only belongs to build" % ONLINE_OPTION)
+            online = True
         elif word.startswith("--"):
             raise ArgumentError("unknown option %s" % word)
         else:
@@ -59,4 +65,4 @@ def _parse_results(command, rest):
         raise ArgumentError("%s is required" % WORK_DIR_OPTION)
     if not results:
         raise ArgumentError("give at least one result file")
-    return Invocation(command, work_dir=work_dir, results=tuple(results), rescores=tuple(rescores))
+    return Invocation(command, work_dir=work_dir, results=tuple(results), rescores=tuple(rescores), online=online)

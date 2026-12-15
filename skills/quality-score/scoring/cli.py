@@ -97,7 +97,7 @@ def _build(invocation, environment, skill_dir):
     results = [_read_result(path) for path in invocation.results + invocation.rescores]
     merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
     profile = run_plan.profile
-    measured = measure_items(rubric, measuring_adapters(environment), run_plan.project_path)
+    measured = measure_items(rubric, measuring_adapters(environment, invocation.online), run_plan.project_path, invocation.online)
     rows = build_rows(rubric, merged, measured.results, not_applicable_ids(rubric, profile.layers))
     summary = summarize(rubric, rows)
     assigned = set(run_plan.slice_plan.assigned_files)
@@ -106,7 +106,7 @@ def _build(invocation, environment, skill_dir):
                    workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
-    return "%s\noverall score: %s\n" % (path, overall), _notes(merged.shortfalls, run_plan.slice_plan.skipped_files)
+    return "%s\noverall score: %s\n" % (path, overall), _notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + list(measured.notes)
 
 
 COMMANDS = {"detect": _detect, "plan": _plan, "validate": _validate, "build": _build}
