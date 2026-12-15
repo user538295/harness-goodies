@@ -461,8 +461,8 @@ flowchart LR
     - needs FE-7, BE-23, T-1, T-2, T-3, T-4, T-5, T-6, T-7, T-8, T-9 · completes S34, S35
     - Tests
         - #e2e_test — `test_entry_script_runs_from_each_harness_layout` — the entry script runs from each fixture home layout
-        - #manual_test — Five harnesses (non-automatable: needs real harness installs and logins) — the skill is found and a run completes in each (codex and cursor-agent skipped at the user's explicit request; claude, omp and opencode run)
-        - #manual_test — No subagent tool (non-automatable: needs a real harness run) — the run completes with slices judged one after another and judged scores within the S31 tolerance of a normal run
+        - #manual_test — Five harnesses (non-automatable: needs real harness installs and logins) — the skill is found and a run completes in each (cursor-agent skipped at the user's explicit request, its login had expired; claude, omp, opencode and codex run. Codex 0.177.4 `codex exec` in a throwaway CODEX_HOME: the skill installed from the checkout with `codex plugin marketplace add <checkout>` + `codex plugin add codex-goodies@user538295` was found as `$quality-score` and completed on the library fixture, the workbook landed in the start folder and the project files were unchanged; a project-level `.agents/skills/quality-score` link was found too; `ocr` could not run in codex's workspace-write sandbox and the run showed its note)
+        - #manual_test — No subagent tool (non-automatable: needs a real harness run) — the run completes with slices judged one after another and judged scores within the S31 tolerance of a normal run (claude 0 of 68 items disagree, omp 1 of 68; codex with `-c agents.enabled=false`, which a tool-list probe showed removes `spawn_agent`, and a transcript of 0 collab calls against 2 slice judges in the normal run, on a two-slice project of 43 files: 0 of 68 items disagree, 47 equal and 6 one point apart)
 - [x] **T-11** — `/aaa` review of the finished skill #tester-role
     - — · 2.0h
     - needs T-10 · completes S32
