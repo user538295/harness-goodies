@@ -54,6 +54,7 @@ class SlicePlan:
     slices: Tuple[Slice, ...]
     skipped_files: Tuple[str, ...] = ()
     generated_files: Tuple[str, ...] = ()
+    skipped_folders: Tuple[str, ...] = ()
 
     @property
     def assigned_files(self):
@@ -63,12 +64,13 @@ class SlicePlan:
 def plan_slices(project_path, token_budget=SLICE_TOKEN_BUDGET):
     """The slice plan of the project's files (relative, '/'-separated paths); an empty project has no slices. Files and
     folders that could not be read are listed in `skipped_files`; lockfiles, minified bundles and source maps (`is_generated`) belong to no
-    slice and are listed in `generated_files`. Raises ProjectError when the path is not a folder."""
+    slice and are listed in `generated_files`; the dependency, tooling and build folders left unread (`SKIPPED_FOLDERS`) are in
+    `skipped_folders`. Raises ProjectError when the path is not a folder."""
     root = os.path.abspath(project_path)
     if not os.path.isdir(root):
         raise ProjectError("project path %s is not a folder" % project_path)
-    slices, files, tokens, skipped, generated = [], [], 0, [], []
-    for folder, name, counted in walk_text_files(root, skipped, generated):
+    slices, files, tokens, skipped, generated, folders = [], [], 0, [], [], []
+    for folder, name, counted in walk_text_files(root, skipped, generated, folders):
         size = counted[1] // CHARS_PER_TOKEN
         if files and tokens + size > token_budget:
             slices.append((files, tokens))
@@ -79,7 +81,7 @@ def plan_slices(project_path, token_budget=SLICE_TOKEN_BUDGET):
         slices.append((files, tokens))
     return SlicePlan(tuple(Slice("%s%d" % (SLICE_ID_PREFIX, number), tuple(paths), size)
                            for number, (paths, size) in enumerate(slices, 1)),
-                     tuple(skipped), tuple(generated))
+                     tuple(skipped), tuple(generated), tuple(folders))
 
 
 def judged_items(rubric, layers, measured_ids=()):

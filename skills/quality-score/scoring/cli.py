@@ -71,7 +71,7 @@ def _plan(invocation, environment, skill_dir):
     slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
     warning = run_info.warn(profile)
     return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files),
-                  "generatedFiles": list(plan.generated_files)}), [warning.message] if warning else []
+                  "generatedFiles": list(plan.generated_files), "skippedFolders": list(plan.skipped_folders)}), [warning.message] if warning else []
 
 
 def _validate(invocation, environment, skill_dir):

@@ -66,8 +66,7 @@ class PlanTests(CliCase):
         self.assertIn("package-lock.json", err)
         info = {row[0]: row[1] for row in load_workbook(out.splitlines()[0])["Run Info"].iter_rows(min_row=2, values_only=True)}
         self.assertEqual(len(GENERATED), info["Generated files left out"])
-        for folder in ("node_modules", ".git"):
-            self.assertIn(folder, info["Skipped folders"])
+        self.assertEqual("none", info["Skipped folders"])
 
     def test_a_long_generated_list_is_cut_in_the_note_but_counted_whole(self):
         make_files(self.project, {"lockdir/%02d.min.js" % number: "x" for number in range(40)})
@@ -87,6 +86,31 @@ class PlanTests(CliCase):
         paths = self.write_results(plan, self.cwd)
         code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + paths)
         self.assertEqual((0, ""), (code, err))
+
+
+class SkippedFolderTests(CliCase):
+    def setUp(self):
+        super().setUp()
+        make_files(self.project, {"node_modules/lib/index.js": "x = 1\n", "src/build/make.py": "x = 1\n", "web/dist/app.js": "x = 1\n",
+                                  "node_modules/lib/node_modules/inner.js": "x = 1\n", ".git/config": "x\n"})
+
+    def test_plan_lists_the_folders_this_project_skipped_outermost_only(self):
+        plan = plan_slices(self.project)
+        self.assertEqual((".git", "node_modules", "src/build", "web/dist"), plan.skipped_folders)
+        self.assertEqual([".git", "node_modules", "src/build", "web/dist"], self.plan()["skippedFolders"])
+
+    def test_run_info_names_the_skipped_folders_of_the_run_and_cuts_a_long_list(self):
+        plan = self.plan()
+        paths = self.write_results(plan, self.cwd)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + paths)
+        self.assertEqual(0, code)
+        info = {row[0]: row[1] for row in load_workbook(out.splitlines()[0])["Run Info"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual(".git, node_modules, src/build, web/dist", info["Skipped folders"])
+        make_files(self.project, {"pkg%02d/node_modules/x.js" % number: "x\n" for number in range(30)})
+        plan = self.plan()
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + self.write_results(plan, self.cwd))
+        info = {row[0]: row[1] for row in load_workbook(out.splitlines()[0])["Run Info"].iter_rows(min_row=2, values_only=True)}
+        self.assertTrue(info["Skipped folders"].endswith(" and 14 more"), info["Skipped folders"])
 
 
 class JscpdIgnoresGeneratedTests(CliCase):

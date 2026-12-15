@@ -3,7 +3,6 @@ the run always continues, and the cost is warned about, never capped."""
 from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple, Union
 
-from scoring.detector import SKIPPED_FOLDERS
 
 LARGE_PROJECT_FILES = 2000
 LARGE_PROJECT_TOKENS = 1_000_000  # judge agents read every file, so the estimated tokens are the cost driver
@@ -12,6 +11,8 @@ GENERATED_FACT, SKIPPED_FOLDERS_FACT = "Generated files left out", "Skipped fold
 EXTRAS_FACT, EXTRAS_SCORED, EXTRAS_OFF = "Extra items", "scored", "switched off"
 FOLDER_SEPARATOR = ", "
 GENERATED_NOTE_LIMIT = 10  # generated files named in the note; Run Info counts them all
+SKIPPED_FOLDERS_LIMIT = 20  # skipped folders named in Run Info before "and N more"
+NO_SKIPPED_FOLDERS = "none"
 WARNING_TEMPLATE = ("this project is large (%d files, %d lines, about %d tokens): reading every file takes long and costs "
                     "many tokens; the run continues and the cost is not capped")
 
@@ -37,8 +38,11 @@ def size_facts(profile) -> Tuple[Tuple[str, int], ...]:
 
 
 def left_out_facts(slice_plan) -> Tuple[Tuple[str, Union[int, str]], ...]:
-    """What the judges did not read by design, as Run Info rows: the generated files of this project and the folder names skipped everywhere."""
-    return (GENERATED_FACT, len(slice_plan.generated_files)), (SKIPPED_FOLDERS_FACT, FOLDER_SEPARATOR.join(sorted(SKIPPED_FOLDERS)))
+    """What the judges did not read by design, as Run Info rows: the generated files of this project and the folders skipped in it."""
+    folders = slice_plan.skipped_folders
+    more = len(folders) - SKIPPED_FOLDERS_LIMIT
+    named = FOLDER_SEPARATOR.join(folders[:SKIPPED_FOLDERS_LIMIT]) + (" and %d more" % more if more > 0 else "")
+    return (GENERATED_FACT, len(slice_plan.generated_files)), (SKIPPED_FOLDERS_FACT, named or NO_SKIPPED_FOLDERS)
 
 
 def extras_facts(extras: bool) -> Tuple[Tuple[str, str], ...]:

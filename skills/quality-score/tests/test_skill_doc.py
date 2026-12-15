@@ -162,6 +162,11 @@ class SkillDocTest(unittest.TestCase):
         sources = SOURCES_STEP.search(skill_text()).group("body")
         self.assertRegex(sources, r"`\.opencodereview/rule\.json`.*`exclude` list keeps files out of the scan")
 
+    def test_skill_doc_names_every_party_that_gets_the_files_and_the_folders_not_read(self):
+        text = skill_text()
+        self.assertRegex(text, r"reaches the model provider of the judging agents and, unless the user passed `--no-ocr`, the provider `ocr`")
+        self.assertRegex(text, r"wherever they sit in the tree[^.]*\. `plan` lists the ones it found as `skippedFolders`")
+
     def test_skill_doc_says_generated_files_are_in_no_slice(self):
         text = skill_text()
         self.assertRegex(text, r"`generatedFiles` \(lockfiles, minified bundles and source maps[^)]*in no slice")

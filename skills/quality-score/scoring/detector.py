@@ -112,14 +112,15 @@ def is_generated(name):
     return lowered in GENERATED_NAMES or lowered.endswith(GENERATED_SUFFIXES)
 
 
-def walk_text_files(root, skipped=None, generated=None):
+def walk_text_files(root, skipped=None, generated=None, skipped_folders=None):
     """Yields (folder, name, (lines, characters)) of every readable text file under `root`, skipping SKIPPED_FOLDERS, links and generated
     files (is_generated). The order is deterministic whatever the file system returns: folder by folder (a folder before its subfolders,
     folders compared part by part), names sorted inside a folder. When `skipped` is a list, the paths (relative to `root`, '/'-separated)
     of files and folders that exist but could not be read are appended to it, in the same order; `generated` collects the generated
-    files the same way."""
-    found, unreadable, left_out = [], [], []
+    files the same way and `skipped_folders` the SKIPPED_FOLDERS found (the outermost of nested ones)."""
+    found, unreadable, left_out, left_folders = [], [], [], []
     for folder, subfolders, names in os.walk(root, onerror=lambda error: unreadable.append(error.filename)):
+        left_folders.extend(os.path.join(folder, name) for name in subfolders if _skipped_folder(folder, name))
         subfolders[:] = [name for name in subfolders if _walkable(folder, name)]
         for name in names:
             path = os.path.join(folder, name)
@@ -140,6 +141,8 @@ def walk_text_files(root, skipped=None, generated=None):
         skipped.extend(sorted(_relative(root, path) for path in unreadable))
     if generated is not None:
         generated.extend(sorted(_relative(root, path) for path in left_out))
+    if skipped_folders is not None:
+        skipped_folders.extend(sorted(_relative(root, path) for path in left_folders))
 
 
 def _is_regular_file(path):
@@ -157,6 +160,10 @@ def _parts(root, folder):
 
 def _relative(root, path):
     return os.path.relpath(path, root).replace(os.sep, "/")
+
+
+def _skipped_folder(folder, name):
+    return name.lower() in SKIPPED_FOLDERS and not os.path.islink(os.path.join(folder, name))
 
 
 def _walkable(folder, name):
