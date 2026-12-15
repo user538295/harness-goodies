@@ -9,11 +9,12 @@ from scoring.adapters.base import measure_items
 from scoring.aggregate import UNSCORED, build_rows, item_facts, summarize
 from scoring.arguments import ArgumentError, parse
 from scoring.detector import detect
-from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
+from scoring.errors import OutputError, ProjectError, RubricError
 from scoring.evidence import EvidenceIngester, attach, never_run, note_lines, run_info_facts
+from scoring.results import read_results, validation_report
 from scoring.rubric import not_applicable_ids
 from scoring.signals import gather
-from scoring.validator import JudgmentMerger, find_shortfalls, parse_slice_result, relative_path, validate
+from scoring.validator import JudgmentMerger, relative_path
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
@@ -72,27 +73,10 @@ def _plan(invocation, environment, skill_dir):
     return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files)}), [warning.message] if warning else []
 
 
-def _read_result(path):
-    try:
-        with open(path, encoding="utf-8") as handle:
-            return parse_slice_result(handle.read())
-    except (OSError, ValueError) as error:
-        raise JudgmentError("cannot read result %s: %s" % (path, getattr(error, "strerror", None) or error))
-    except JudgmentError as error:
-        raise JudgmentError("%s: %s" % (path, error))
-
-
 def _validate(invocation, environment, skill_dir):
     run_plan = workdir.load(invocation.work_dir)
-    results = [_read_result(path) for path in invocation.results]
-    unread = {shortfall.sliceId: list(shortfall.unreadFiles)
-              for shortfall in find_shortfalls(run_plan.slice_plan, results, run_plan.project_path)}
-    report = [{"sliceId": result.sliceId,
-               "rescore": [{"itemId": item.itemId, "reason": item.reason} for item in validate(run_plan.project_path, result)],
-               "unreadFiles": unread.get(result.sliceId, [])} for result in results]
-    answered = {result.sliceId for result in results}
-    report.extend({"sliceId": slice_id, "rescore": [], "unreadFiles": files} for slice_id, files in unread.items() if slice_id not in answered)
-    return _json(report), []
+    results, problems = read_results(invocation.results, [part.id for part in run_plan.slice_plan.slices])
+    return _json(validation_report(run_plan, results, problems)), []
 
 
 def _unscored_note(rows):
@@ -112,7 +96,7 @@ def _build(invocation, environment, skill_dir):
     from scoring.xlsx_writer import RunInfo, WorkbookInput, write
     run_plan = workdir.load(invocation.work_dir)
     rubric = _run_rubric(run_plan.rubric_path, run_plan.extras)
-    results = [_read_result(path) for path in invocation.results + invocation.rescores]
+    results, problems = read_results(invocation.results + invocation.rescores, [part.id for part in run_plan.slice_plan.slices])
     merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
     profile = run_plan.profile
     measured = measure_items(rubric, measuring_adapters(environment, invocation.online), run_plan.project_path, invocation.online)
@@ -127,8 +111,8 @@ def _build(invocation, environment, skill_dir):
                    run_info_facts(evidence), item_facts(rows))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
-    notes = (_notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + _unscored_note(rows) + list(measured.notes)
-             + note_lines(evidence))
+    notes = (["cannot use result file %s: %s" % (problem.file, problem.error) for problem in problems]
+             + _notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + _unscored_note(rows) + list(measured.notes) + note_lines(evidence))
     return "%s\noverall score: %s\n" % (path, overall), notes
 
 
@@ -147,7 +131,7 @@ def _execute(argv, environment, skill_dir):
         return EXIT_RUNTIME_ERROR, "", _line(OPENPYXL_MISSING)
     try:
         text, notes = COMMANDS[invocation.command](invocation, environment, skill_dir)
-    except (RubricError, ProjectError, JudgmentError, OutputError, OSError) as error:
+    except (RubricError, ProjectError, OutputError, OSError) as error:
         return EXIT_RUNTIME_ERROR, "", _line(str(error))
     except KeyboardInterrupt:
         return EXIT_RUNTIME_ERROR, "", _line("interrupted")

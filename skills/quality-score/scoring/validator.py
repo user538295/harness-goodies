@@ -31,11 +31,18 @@ class JudgedScore:
 
 
 @dataclass(frozen=True)
+class Rejection:
+    itemId: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class SliceResult:
     sliceId: str
     scores: Tuple[JudgedScore, ...]
     assignedFiles: Tuple[str, ...]
     filesRead: Tuple[str, ...]
+    malformed: Tuple[Rejection, ...] = ()  # items whose entry is not of the result shape: set aside, to be judged again
 
 
 @dataclass(frozen=True)
@@ -50,68 +57,101 @@ class MergeResult:
     shortfalls: Tuple[Shortfall, ...]
 
 
-@dataclass(frozen=True)
-class Rejection:
-    itemId: str
-    reason: str
+UNKNOWN_ITEM = "(no item id)"
 
 
-def _is_int(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
+class _ItemError(Exception):
+    """One item of a judge result is not of the result shape; the file is still usable."""
+
+    def __init__(self, item_id: str, message: str):
+        super().__init__(f"{item_id!r} {message}")
+        self.item_id = item_id
+
+
+def _whole(value) -> Optional[int]:
+    """`value` as an integer when it is one (a whole number written as a float, `4.0`, counts); None for anything else."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    return int(value) if isinstance(value, float) and value.is_integer() else None
 
 
 def _fail(message: str):
     raise JudgmentError(f"judge result: {message}")
 
 
-def _list_of(document: dict, key: str) -> list:
-    value = document.get(key)
+def _list_of(document: dict, key: str, default: Optional[list] = None) -> list:
+    value = document.get(key, default)
     if not isinstance(value, list):
         _fail(f"{key!r} must be a list")
     return value
 
 
 def _strings(document: dict, key: str) -> Tuple[str, ...]:
-    values = _list_of(document, key)
+    values = _list_of(document, key, [])
     if not all(isinstance(v, str) for v in values):
         _fail(f"{key!r} must hold strings")
     return tuple(values)
 
 
+def _evidence_refs(raw: dict, item_id: str) -> Tuple[EvidenceRef, ...]:
+    evidence = raw.get("evidence", [])
+    if not isinstance(evidence, list):
+        raise _ItemError(item_id, "evidence must be a list")
+    refs = []
+    for ref in evidence:
+        line = _whole(ref.get("line")) if isinstance(ref, dict) else None
+        if line is None or not isinstance(ref.get("file"), str):
+            raise _ItemError(item_id, "evidence needs a string 'file' and an integer 'line'")
+        refs.append(EvidenceRef(ref["file"], line))
+    return tuple(refs)
+
+
 def _parse_score(raw) -> JudgedScore:
     if not isinstance(raw, dict) or not isinstance(raw.get("itemId"), str):
-        _fail("each score needs a string 'itemId'")
+        raise _ItemError(UNKNOWN_ITEM, "each score needs a string 'itemId'")
     item_id = raw["itemId"]
     score, anchor = raw.get("score"), raw.get("matchedAnchor")
-    if score is not None and not _is_int(score):
-        _fail(f"{item_id!r} score must be an integer")
+    if score is not None and _whole(score) is None:
+        raise _ItemError(item_id, "score must be an integer")
     if anchor is not None and not isinstance(anchor, str):
-        _fail(f"{item_id!r} matchedAnchor must be a string")
+        raise _ItemError(item_id, "matchedAnchor must be a string")
     if not isinstance(raw.get("notApplicable"), bool):
-        _fail(f"{item_id!r} needs a boolean 'notApplicable'")
-    refs = []
-    for ref in _list_of(raw, "evidence"):
-        if not isinstance(ref, dict) or not isinstance(ref.get("file"), str) or not _is_int(ref.get("line")):
-            _fail(f"{item_id!r} evidence needs a string 'file' and an integer 'line'")
-        refs.append(EvidenceRef(ref["file"], ref["line"]))
+        raise _ItemError(item_id, "needs a boolean 'notApplicable'")
+    refs = _evidence_refs(raw, item_id)
     rationale = raw.get("rationale")
     if not isinstance(rationale, str):
-        _fail(f"{item_id!r} needs a string 'rationale'")
-    return JudgedScore(item_id, score, raw["notApplicable"], anchor, tuple(refs), rationale)
+        raise _ItemError(item_id, "needs a string 'rationale'")
+    return JudgedScore(item_id, None if score is None else _whole(score), raw["notApplicable"], anchor, refs, rationale)
 
 
-def parse_slice_result(text: str) -> SliceResult:
-    """Parse a judge's JSON answer; a malformed one raises a one-line JudgmentError."""
+def _document(text: str):
+    """The first JSON object in `text`: a judge may wrap its answer in a code fence or a sentence."""
+    start = text.find("{")
+    if start < 0:
+        _fail("not valid JSON")
     try:
-        document = json.loads(text)
+        return json.JSONDecoder().raw_decode(text, start)[0]
     except RecursionError:
         _fail("JSON is nested too deeply")
     except ValueError:
         _fail("not valid JSON")
+
+
+def parse_slice_result(text: str) -> SliceResult:
+    """Parse a judge's JSON answer. A file that is no result at all raises a one-line JudgmentError; an item that is not of the result shape
+    does not: it is set aside in `malformed`, so one slip never discards the judging of the other items."""
+    document = _document(text)
     if not isinstance(document, dict) or not isinstance(document.get("sliceId"), str):
         _fail("expected an object with a string 'sliceId'")
-    scores = tuple(_parse_score(raw) for raw in _list_of(document, "scores"))
-    return SliceResult(document["sliceId"], scores, _strings(document, "assignedFiles"), _strings(document, "filesRead"))
+    scores, malformed = [], []
+    for raw in _list_of(document, "scores"):
+        try:
+            scores.append(_parse_score(raw))
+        except _ItemError as error:
+            malformed.append(Rejection(error.item_id, f"judge result: {error}"))
+    return SliceResult(document["sliceId"], tuple(scores), _strings(document, "assignedFiles"), _strings(document, "filesRead"), tuple(malformed))
 
 
 class _Evidence:
@@ -158,9 +198,9 @@ class _Evidence:
 
 
 def validate(project_path: str, result: SliceResult) -> List[Rejection]:
-    """The items of a slice result to send back for re-scoring."""
+    """The items of a slice result to send back for re-scoring: the malformed ones first, then those whose evidence is rejected."""
     checker = _Evidence(project_path)
-    return [Rejection(item.itemId, defect) for item in result.scores if (defect := checker.defect(item))]
+    return [*result.malformed, *(Rejection(item.itemId, defect) for item in result.scores if (defect := checker.defect(item)))]
 
 
 def _round_half_up_mean(values: List[int]) -> int:

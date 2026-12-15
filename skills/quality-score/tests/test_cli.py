@@ -147,6 +147,65 @@ class FlowTest(CliCase):
         self.assertEqual(0, code)
         self.assertIn("quality-score: note: 1 item(s) have no valid evidence and are not in the overall score\n", err)
 
+    def test_validate_reports_a_result_file_it_cannot_use_and_goes_on(self):
+        """One unusable file must not end the run: the host asks for that slice again, and the other slices stay judged."""
+        plan = self.plan()
+        [good] = self.write_results(plan, self.cwd)
+        bad, missing = os.path.join(self.cwd, "bad.json"), os.path.join(self.cwd, "none.json")
+        with open(bad, "w", encoding="utf-8") as handle:
+            handle.write("{")
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], bad, missing, good])
+        self.assertEqual((0, ""), (code, err))
+        problems = {entry["file"]: entry["error"] for entry in json.loads(out) if "file" in entry}
+        self.assertIn("not valid JSON", problems[bad])
+        self.assertIn("cannot read result", problems[missing])
+        self.assertEqual([[]], [entry["rescore"] for entry in json.loads(out) if "sliceId" in entry])
+
+    def test_validate_reports_a_slice_id_that_is_not_in_the_plan(self):
+        plan = self.plan()
+        [path] = self.write_results(plan, self.cwd)
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+        document["sliceId"] = "slice-9"
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(document, handle)
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], path])
+        self.assertEqual((0, ""), (code, err))
+        problems = [entry for entry in json.loads(out) if "file" in entry]
+        self.assertEqual([path], [entry["file"] for entry in problems])
+        self.assertIn("slice-9", problems[0]["error"])
+        self.assertIn("slice-1", problems[0]["error"])
+
+    def test_validate_does_not_report_an_item_that_a_later_result_of_the_slice_fixed(self):
+        """`build` keeps the later valid answer, so `validate` must not send the same item round again."""
+        plan = self.plan()
+        [first] = self.write_results(plan, self.cwd)
+        with open(first, encoding="utf-8") as handle:
+            document = json.load(handle)
+        item = document["scores"][0]
+        fixed = dict(document, scores=[dict(item)])
+        item["evidence"] = []
+        with open(first, "w", encoding="utf-8") as handle:
+            json.dump(document, handle)
+        again = os.path.join(self.cwd, "again.json")
+        with open(again, "w", encoding="utf-8") as handle:
+            json.dump(fixed, handle)
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], first])
+        self.assertEqual([item["itemId"]], [r["itemId"] for r in json.loads(out)[0]["rescore"]])
+        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], first, again])
+        self.assertEqual([[], []], [entry["rescore"] for entry in json.loads(out)])
+
+    def test_build_skips_an_unusable_result_file_with_a_note(self):
+        plan = self.plan()
+        [good] = self.write_results(plan, self.cwd)
+        bad = os.path.join(self.cwd, "bad.json")
+        with open(bad, "w", encoding="utf-8") as handle:
+            handle.write("{")
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"], good, bad])
+        self.assertEqual(0, code, err)
+        self.assertIn("quality-score: note: cannot use result file %s: judge result: not valid JSON\n" % bad, err)
+        self.assertTrue(out.startswith(self.cwd))
+
     def test_validate_lists_items_to_rescore(self):
         plan = self.plan()
         [path] = self.write_results(plan, self.cwd)
@@ -251,18 +310,6 @@ class ErrorTest(CliCase):
             code, out, err = self.invoke(argv)
             self.assertEqual((expected, ""), (code, out), argv)
             self.assertTrue(err.startswith("quality-score: ") and err.count("\n") == 1 and text in err, err)
-
-    def test_bad_result_file_is_a_judgment_error(self):
-        plan = self.plan()
-        bad = os.path.join(self.cwd, "bad.json")
-        with open(bad, "w") as handle:
-            handle.write("{")
-        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], bad])
-        self.assertEqual(1, code)
-        self.assertIn("not valid JSON", err)
-        code, out, err = self.invoke(["validate", "--work-dir", plan["workDir"], os.path.join(self.cwd, "none.json")])
-        self.assertEqual(1, code)
-        self.assertIn("cannot read result", err)
 
     def test_missing_openpyxl_stops_with_one_line(self):
         completed = subprocess.run([sys.executable, "-c", BLOCK_OPENPYXL % ENTRY], capture_output=True, text=True, cwd=self.cwd)

@@ -187,17 +187,48 @@ class MergeTest(ProjectTestCase):
                                                 answer("i2", matchedAnchor=None, evidence=[{"file": "src/b.py", "line": 2}])))
         self.assertEqual([r.itemId for r in validate(self.root, result)], ["i2"])
 
-    def test_parse_rejects_malformed_with_one_line_error(self):
-        missing_rationale = answer()
-        del missing_rationale["rationale"]
-        bad_ids = [answer("a\nb", score="x"), answer("a\nb", notApplicable="yes")]
-        texts = ["not json", "[]", json.dumps({"sliceId": "s"}), "[" * 100000 + "]" * 100000,
-                 json.dumps({"sliceId": "s", "assignedFiles": [], "filesRead": [], "scores": [{"itemId": "x"}]}),
-                 answer_text(missing_rationale), *(answer_text(bad) for bad in bad_ids)]
+    def test_parse_rejects_a_file_that_is_no_judge_result_with_one_line_error(self):
+        texts = ["not json", "[]", "{}", json.dumps({"sliceId": "s"}), "[" * 100000 + "]" * 100000,
+                 json.dumps({"sliceId": "s", "assignedFiles": [], "filesRead": [], "scores": "x"}),
+                 json.dumps({"sliceId": "s", "assignedFiles": [1], "filesRead": [], "scores": []})]
         for text in texts:
             with self.assertRaises(JudgmentError) as caught:
                 parse_slice_result(text)
             self.assertNotIn("\n", str(caught.exception))
+
+    def test_a_malformed_item_is_set_aside_for_rescoring_not_fatal_for_the_file(self):
+        """One slip of one item must not discard the judging of the other items and slices."""
+        missing_rationale = answer("d")
+        del missing_rationale["rationale"]
+        text = answer_text(answer("a"), answer("b\nx", score="x"), answer("c", notApplicable="yes"), missing_rationale,
+                           answer("e", evidence=[{"file": "a.py", "line": "1-2"}]), {"score": 3})
+        parsed = parse_slice_result(text)
+        self.assertEqual(["a"], [score.itemId for score in parsed.scores])
+        self.assertEqual(["b\nx", "c", "d", "e", "(no item id)"], [rejection.itemId for rejection in parsed.malformed])
+        self.assertTrue(all("\n" not in rejection.reason for rejection in parsed.malformed))
+
+    def test_whole_numbers_written_as_floats_are_accepted(self):
+        parsed = parse_slice_result(answer_text(answer("a", score=4.0, evidence=[{"file": "a.py", "line": 2.0}]), answer("b", score=3.5)))
+        self.assertEqual([(4, 2)], [(score.score, score.evidence[0].line) for score in parsed.scores])
+        self.assertEqual(["b"], [rejection.itemId for rejection in parsed.malformed])
+
+    def test_a_judge_answer_wrapped_in_text_or_a_code_fence_is_read(self):
+        body = answer_text(answer("a"))
+        for text in ("```json\n" + body + "\n```", "Here is my answer:\n" + body + "\nDone.", "\n\n" + body):
+            self.assertEqual(["a"], [score.itemId for score in parse_slice_result(text).scores])
+
+    def test_an_item_without_evidence_is_a_score_to_rescore_and_not_applicable_needs_none(self):
+        no_evidence = answer("a")
+        del no_evidence["evidence"]
+        not_applicable = answer("b", score=None, notApplicable=True)
+        del not_applicable["evidence"]
+        parsed = parse_slice_result(answer_text(no_evidence, not_applicable))
+        self.assertEqual([], list(parsed.malformed))
+        self.assertEqual({"a": "no evidence reference"}, {r.itemId: r.reason for r in validate(self.root, parsed)})
+
+    def test_validate_lists_the_malformed_items_with_the_rejected_ones(self):
+        parsed = parse_slice_result(answer_text(answer("a", evidence=[]), answer("b", score="x")))
+        self.assertEqual(["b", "a"], [rejection.itemId for rejection in validate(self.root, parsed)])
 
 
 if __name__ == "__main__":
