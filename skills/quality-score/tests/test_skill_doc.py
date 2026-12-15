@@ -158,6 +158,10 @@ class SkillDocTest(unittest.TestCase):
         self.assertRegex(text, r"(?i)continue with Step 3")
         self.assertEqual([], QUESTION_WORDING.findall(text))
 
+    def test_skill_doc_says_ocr_reads_the_project_rule_file(self):
+        sources = SOURCES_STEP.search(skill_text()).group("body")
+        self.assertRegex(sources, r"`\.opencodereview/rule\.json`.*`exclude` list keeps files out of the scan")
+
     def test_skill_doc_says_generated_files_are_in_no_slice(self):
         text = skill_text()
         self.assertRegex(text, r"`generatedFiles` \(lockfiles, minified bundles and source maps[^)]*in no slice")
