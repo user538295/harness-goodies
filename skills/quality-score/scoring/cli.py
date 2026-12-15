@@ -1,0 +1,139 @@
+"""The controller behind `quality_score.py`: parses the arguments, runs the command and turns every outcome into stdout, `quality-score:`
+lines on stderr and an exit code (0 ok, 1 runtime error, 2 bad arguments)."""
+import json
+import os
+
+from scoring import judge_prompts, rubric as rubric_module, workdir
+from scoring.aggregate import build_rows, summarize
+from scoring.arguments import ArgumentError, parse
+from scoring.detector import detect
+from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
+from scoring.validator import JudgmentMerger, parse_slice_result, validate
+
+EXIT_OK = 0
+EXIT_RUNTIME_ERROR = 1
+EXIT_BAD_ARGUMENTS = 2
+ERROR_PREFIX = "quality-score: "
+OPENPYXL_MISSING = "openpyxl is required: pip install openpyxl"
+RUBRIC_FILE = "rubric.json"
+NO_SCORE = "none"
+
+
+def _line(message):
+    return ERROR_PREFIX + message + "\n"
+
+
+def _emit(stream, text):
+    """Writes `text`; False when the stream is gone (a closed pipe must not raise)."""
+    try:
+        stream.write(text)
+        stream.flush()
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _json(payload):
+    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+def _project(invocation, environment):
+    return os.path.abspath(os.path.join(environment.get_cwd(), invocation.path))
+
+
+def _detect(invocation, environment, skill_dir):
+    return _json(workdir.profile_document(detect(_project(invocation, environment), environment))), []
+
+
+def _plan(invocation, environment, skill_dir):
+    project = _project(invocation, environment)
+    source = os.path.join(skill_dir, RUBRIC_FILE)
+    rubric = rubric_module.load(source)
+    profile = detect(project, environment)
+    plan = judge_prompts.plan_slices(project)
+    work_dir = environment.make_work_dir()
+    prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project) for part in plan.slices}
+    workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source), source, prompts)
+    slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
+    return _json({"workDir": work_dir, "slices": slices, "skippedFiles": list(plan.skipped_files)}), []
+
+
+def _read_result(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return parse_slice_result(handle.read())
+    except (OSError, ValueError) as error:
+        raise JudgmentError("cannot read result %s: %s" % (path, getattr(error, "strerror", None) or error))
+    except JudgmentError as error:
+        raise JudgmentError("%s: %s" % (path, error))
+
+
+def _validate(invocation, environment, skill_dir):
+    run_plan = workdir.load(invocation.work_dir)
+    report = []
+    for path in invocation.results:
+        result = _read_result(path)
+        report.append({"sliceId": result.sliceId,
+                       "rescore": [{"itemId": item.itemId, "reason": item.reason} for item in validate(run_plan.project_path, result)]})
+    return _json(report), []
+
+
+def _notes(shortfalls, skipped):
+    notes = ["slice %s: %d assigned file(s) were not read: %s" % (item.sliceId, len(item.unreadFiles), ", ".join(item.unreadFiles))
+             for item in shortfalls]
+    if skipped:
+        notes.append("%d file(s) could not be read and were skipped: %s" % (len(skipped), ", ".join(skipped)))
+    return notes
+
+
+def _build(invocation, environment, skill_dir):
+    from scoring.xlsx_writer import RunInfo, WorkbookInput, write
+    run_plan = workdir.load(invocation.work_dir)
+    rubric = rubric_module.load(run_plan.rubric_path)
+    results = [_read_result(path) for path in invocation.results + invocation.rescores]
+    merged = JudgmentMerger(run_plan.project_path, run_plan.slice_plan).merge(results)
+    rows = build_rows(rubric, merged, (), ())
+    summary = summarize(rubric, rows)
+    assigned = set(run_plan.slice_plan.assigned_files)
+    files_read = len(assigned.intersection(name for result in results for name in result.filesRead))
+    profile = run_plan.profile
+    info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
+                   workdir.layer_names(profile.layers), (), (), files_read)
+    path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
+    overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
+    return "%s\noverall score: %s\n" % (path, overall), _notes(merged.shortfalls, run_plan.slice_plan.skipped_files)
+
+
+COMMANDS = {"detect": _detect, "plan": _plan, "validate": _validate, "build": _build}
+
+
+def _execute(argv, environment, skill_dir):
+    """Returns (code, stdout text, stderr text)."""
+    try:
+        invocation = parse(argv)
+    except ArgumentError as error:
+        return EXIT_BAD_ARGUMENTS, "", _line(str(error))
+    try:
+        environment.import_module("openpyxl")
+    except ImportError:
+        return EXIT_RUNTIME_ERROR, "", _line(OPENPYXL_MISSING)
+    try:
+        text, notes = COMMANDS[invocation.command](invocation, environment, skill_dir)
+    except (RubricError, ProjectError, JudgmentError, OutputError, OSError) as error:
+        return EXIT_RUNTIME_ERROR, "", _line(str(error))
+    except KeyboardInterrupt:
+        return EXIT_RUNTIME_ERROR, "", _line("interrupted")
+    except Exception as error:  # a defect must end as one line, never a traceback
+        name = type(error).__name__
+        return EXIT_RUNTIME_ERROR, "", _line("internal error: %s: %s" % (name, error) if str(error) else "internal error: " + name)
+    return EXIT_OK, text, "".join(_line("note: " + note) for note in notes)
+
+
+def run(argv, environment, skill_dir):
+    """Runs one command and returns the exit code."""
+    code, out_text, err_text = _execute(argv, environment, skill_dir)
+    if out_text and not _emit(environment.stdout, out_text) and code == EXIT_OK:
+        code = EXIT_RUNTIME_ERROR
+    if err_text:
+        _emit(environment.stderr, err_text)
+    return code

@@ -1,8 +1,15 @@
 """Everything a run takes from the machine. Each argument defaults to the real thing and is a test injection point: `run` is the
-one process runner behind git and the measuring tools."""
+one process runner behind git and the measuring tools; `import_module` is the probe for `openpyxl`; `make_work_dir` creates the
+run's working folder outside the project."""
+import importlib
+import os
 import subprocess
+import sys
+import tempfile
+from datetime import date, datetime
 from typing import NamedTuple
 
+WORK_DIR_PREFIX = "quality-score-"
 NOT_STARTED_CODE = 127  # the shell's "command not found"
 
 
@@ -23,5 +30,12 @@ def run_process(argv, cwd):
 
 
 class Environment:
-    def __init__(self, run=None):
+    def __init__(self, run=None, stdout=None, stderr=None, get_cwd=None, today=None, now=None, import_module=None, make_work_dir=None):
         self.run = run_process if run is None else run
+        self.stdout = sys.stdout if stdout is None else stdout
+        self.stderr = sys.stderr if stderr is None else stderr
+        self.get_cwd = os.getcwd if get_cwd is None else get_cwd
+        self.today = date.today if today is None else today
+        self.now = datetime.now if now is None else now
+        self.import_module = importlib.import_module if import_module is None else import_module
+        self.make_work_dir = (lambda: tempfile.mkdtemp(prefix=WORK_DIR_PREFIX)) if make_work_dir is None else make_work_dir
