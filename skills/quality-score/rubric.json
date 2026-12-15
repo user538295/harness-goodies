@@ -337,10 +337,10 @@
       "measured": {
         "toolId": "git-history",
         "thresholds": [
-          2,
-          5,
-          10,
-          20
+          30,
+          40,
+          60,
+          75
         ],
         "higherIsBetter": false
       }
@@ -367,5 +367,30 @@
         "higherIsBetter": false
       }
     }
-  ]
+  ],
+  "evidenceRules": {
+    "cleanCodeReview": {
+      "solid-*": "solid-01",
+      "clarity-*": "clean-code-01",
+      "clarity-01": "readability-01",
+      "clarity-02": "readability-01",
+      "clarity-03": "readability-01",
+      "clarity-04": "readability-01",
+      "clarity-05": "readability-01",
+      "clarity-06": "readability-01",
+      "clarity-07": "readability-01",
+      "clarity-18": "readability-01",
+      "smells-*": "antipatterns-01",
+      "arch-*": "architecture-01",
+      "ddd-*": "architecture-01",
+      "tests-*": "test-quality-01",
+      "safety-*": "clean-code-01"
+    },
+    "openCodeReview": {
+      "bug": "clean-code-01",
+      "security": "clean-code-01",
+      "maintainability": "antipatterns-01",
+      "*": "clean-code-01"
+    }
+  }
 }

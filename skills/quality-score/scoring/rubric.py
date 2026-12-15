@@ -1,13 +1,15 @@
 """The rubric data file `rubric.json` (C1): the single source of truth for item IDs, areas, anchors, applicability and the
 thresholds that turn a tool number into a score. `load` reads it into a `Rubric` and rejects a file whose `version` is not
 RUBRIC_VERSION, a duplicate area or item id, an unknown area, type or applicability, an item without its 1, 3 or 5 sentence, a
-measured item without a measured spec (and a judged item with one) and thresholds that are not four strictly increasing numbers.
+measured item without a measured spec (and a judged item with one), thresholds that are not four strictly increasing numbers and an
+`evidenceRules` entry (C4: per evidence source, a source rule id, or a prefix ending in `*`, mapped to an item id) with an unknown source
+or item or an empty rule.
 Thresholds are the inclusive upper bounds of bands 1-4 (a value equal to a threshold falls in that lower band, so exactly 85 percent
 with [40, 60, 75, 85] is band 4); anything above the last one is band 5.
 Item ids are permanent: a later version adds items and never renames or reuses one."""
 import json
-from dataclasses import dataclass
-from typing import Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Dict, Optional, Tuple
 
 from scoring.errors import RubricError
 
@@ -24,6 +26,9 @@ TEST_AREAS = ("test-coverage", "test-quality")
 ANCHOR_KEYS = ("one", "three", "five")
 SCORE_BANDS = 5
 THRESHOLD_COUNT = SCORE_BANDS - 1  # upper bounds between five bands
+CLEAN_CODE_REVIEW = "cleanCodeReview"
+OPEN_CODE_REVIEW = "openCodeReview"
+EVIDENCE_SOURCES = (CLEAN_CODE_REVIEW, OPEN_CODE_REVIEW)
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,7 @@ class Rubric:
     version: str
     areas: Tuple[Area, ...]
     items: Tuple[RubricItem, ...]
+    evidence_rules: Dict[str, Dict[str, str]] = field(default_factory=dict)  # source -> source rule id (or `prefix*`) -> item id
 
 
 def applies(item, layers):
@@ -149,6 +155,22 @@ def _item(raw, area_ids):
     return RubricItem(item_id, raw["area"], raw["type"], raw["extra"], raw["appliesTo"], anchors, spec)
 
 
+def _evidence_rules(document, item_ids):
+    raw = _mapping(document.get("evidenceRules", {}), "evidenceRules")
+    rules = {}
+    for source, mapping in raw.items():
+        if source not in EVIDENCE_SOURCES:
+            raise RubricError("evidenceRules has unknown source %s" % source)
+        rules[source] = {}
+        for rule, item_id in _mapping(mapping, "evidenceRules of %s" % source).items():
+            if not _text(rule):
+                raise RubricError("evidenceRules of %s has an empty rule" % source)
+            if not isinstance(item_id, str) or item_id not in item_ids:
+                raise RubricError("evidenceRules of %s maps %s to unknown item %s" % (source, rule, item_id))
+            rules[source][rule] = item_id
+    return rules
+
+
 def load(path):
     """The rubric of the JSON file at `path`; a RubricError names what is wrong."""
     try:
@@ -173,4 +195,4 @@ def load(path):
             raise RubricError("duplicate item id %s" % item.id)
         seen.add(item.id)
         items.append(item)
-    return Rubric(RUBRIC_VERSION, areas, tuple(items))
+    return Rubric(RUBRIC_VERSION, areas, tuple(items), _evidence_rules(document, seen))

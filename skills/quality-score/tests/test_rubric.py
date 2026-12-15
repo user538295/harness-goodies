@@ -119,6 +119,23 @@ class LoadTests(RubricFileTestCase):
                     self._load_broken(document)
 
 
+class EvidenceRulesTests(RubricFileTestCase):
+    def test_load_reads_evidence_rules(self):
+        document = sample_rubric()
+        document["evidenceRules"] = {"cleanCodeReview": {"solid-*": "solid-01"}}
+        self.assertEqual({"cleanCodeReview": {"solid-*": "solid-01"}}, load(self.write_rubric(document)).evidence_rules)
+        self.assertEqual({}, load(self.write_rubric(sample_rubric())).evidence_rules)
+
+    def test_load_rejects_bad_evidence_rules(self):
+        for rules in ({"guess": {"a": "solid-01"}}, {"cleanCodeReview": {"a": "nope-01"}}, {"cleanCodeReview": {"": "solid-01"}},
+                      {"cleanCodeReview": {"a": ["solid-01"]}}, {"cleanCodeReview": ["a"]}, ["x"]):
+            with self.subTest(rules=rules):
+                document = sample_rubric()
+                document["evidenceRules"] = rules
+                with self.assertRaises(RubricError):
+                    load(self.write_rubric(document))
+
+
 class ThinRubricTests(unittest.TestCase):
     def setUp(self):
         self.rubric = load(RUBRIC_PATH)
