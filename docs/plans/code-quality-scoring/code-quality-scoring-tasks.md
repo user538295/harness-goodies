@@ -286,7 +286,7 @@ flowchart LR
         - #unit_test — `test_unavailable_tool_falls_back_to_judged_with_label` — the row is typed "judged (tool unavailable)"
         - #integration_test — `test_fake_tool_on_path_scores_item_as_measured` — a fake tool on a temp PATH gives a measured row and a Run Info entry
         - #integration_test — `test_no_project_code_executed` — adapters spawn no process that runs project code
-- [ ] **BE-12** — Adapters for an existing coverage report (never runs tests) and for git history #backend-role
+- [x] **BE-12** — Adapters for an existing coverage report (never runs tests) and for git history #backend-role
     - Interface Adapter · 5.0h
     - needs BE-2, BE-11 · completes S7, S8, S28
     - Tests
