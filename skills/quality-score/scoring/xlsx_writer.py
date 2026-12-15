@@ -28,6 +28,8 @@ RUN_INFO_HEADER = ("Field", "Value")
 OVERALL_LABEL = "Overall"
 JUDGED_TOOL_UNAVAILABLE_LABEL = "judged (tool unavailable)"
 TYPE_LABELS = {TYPE_JUDGED_TOOL_UNAVAILABLE: JUDGED_TOOL_UNAVAILABLE_LABEL}  # the row types the workbook shows differently from their internal value
+NOT_APPLICABLE_LABEL = "not applicable"
+STATUS_LABELS = {NOT_APPLICABLE: NOT_APPLICABLE_LABEL}  # the row statuses the workbook shows differently from their internal value; the Summary formulas compare against these texts
 SCORES_AREA_COLUMN, SCORES_STATUS_COLUMN, SCORES_SCORE_COLUMN = "B", "E", "F"
 FIRST_DATA_ROW = 2
 LIST_SEPARATOR = ", "
@@ -116,7 +118,8 @@ def _scores_range(column):
 def _write_scores(sheet, rows):
     _header(sheet, SCORES_HEADER)
     for index, row in enumerate(rows, start=FIRST_DATA_ROW):
-        _put(sheet, index, (row.itemId, row.area, TYPE_LABELS.get(row.type, row.type), YES if row.extra else NO, row.status, row.score, row.matchedAnchor or "",
+        _put(sheet, index, (row.itemId, row.area, TYPE_LABELS.get(row.type, row.type), YES if row.extra else NO,
+                            STATUS_LABELS.get(row.status, row.status), row.score, row.matchedAnchor or "",
                             row.evidence, row.rationale))
 
 
@@ -141,7 +144,7 @@ def _write_summary(sheet, summary):
         _put(sheet, index, (area.area,))
         sheet["B%d" % index] = '=IFERROR(AVERAGEIFS(%s,%s,A%d,%s,"%s"),"")' % (score_range, areas, index, statuses, SCORED)
         sheet["C%d" % index] = '=COUNTIFS(%s,A%d,%s,"%s")' % (areas, index, statuses, SCORED)
-        sheet["D%d" % index] = '=COUNTIFS(%s,A%d,%s,"<>%s")' % (areas, index, statuses, NOT_APPLICABLE)
+        sheet["D%d" % index] = '=COUNTIFS(%s,A%d,%s,"<>%s")' % (areas, index, statuses, NOT_APPLICABLE_LABEL)
     first, last = FIRST_DATA_ROW, FIRST_DATA_ROW + len(summary.areas) - 1
     overall_row = last + 1
     _put(sheet, overall_row, (OVERALL_LABEL,))

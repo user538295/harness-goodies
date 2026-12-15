@@ -167,19 +167,19 @@ class PrivacyAndSignalsPipelineTests(CliCase):
         plan, workbook = self.build_workbook({})
         statuses = {row[0]: row[4] for row in workbook["Scores"].iter_rows(min_row=2, values_only=True)}
         for item_id in PRIVACY_IDS:
-            self.assertEqual("notApplicable", statuses[item_id], item_id)
+            self.assertEqual("not applicable", statuses[item_id], item_id)
         prompt = self.prompt_of(plan)
         for item_id in PRIVACY_IDS:
             self.assertNotIn("%s (area" % item_id, prompt)
         self.assertIn("%s (area" % SLOP_ID, prompt)
-        self.assertNotEqual("notApplicable", statuses[SLOP_ID])
+        self.assertNotEqual("not applicable", statuses[SLOP_ID])
 
     def test_privacy_items_are_asked_when_personal_data_is_present(self):
         plan, workbook = self.build_workbook({"app/customers.py": "X = 1\n"})
         statuses = {row[0]: row[4] for row in workbook["Scores"].iter_rows(min_row=2, values_only=True)}
         prompt = self.prompt_of(plan)
         for item_id in PRIVACY_IDS:
-            self.assertNotEqual("notApplicable", statuses[item_id], item_id)
+            self.assertNotEqual("not applicable", statuses[item_id], item_id)
             self.assertIn("%s (area" % item_id, prompt)
 
     def test_plan_hands_the_slop_signals_to_the_judge(self):

@@ -139,7 +139,7 @@ class FlowTest(CliCase):
         self.assertIn("scored %d of %d" % (len(applicable), len(applicable)), texts)
         scores = load_workbook(out.splitlines()[0], data_only=True)["Scores"]
         statuses = [row[4] for row in scores.iter_rows(min_row=2, values_only=True)]
-        self.assertEqual(len(shipped.items) - len(applicable), statuses.count("notApplicable"))
+        self.assertEqual(len(shipped.items) - len(applicable), statuses.count("not applicable"))
 
     def build_workbook(self, files):
         make_files(self.project, files)
@@ -161,11 +161,11 @@ class FlowTest(CliCase):
 
     def test_no_personal_data_marks_privacy_item_not_applicable(self):
         statuses = {row[0]: row[4] for row in self.build_workbook({})["Scores"].iter_rows(min_row=2, values_only=True)}
-        self.assertEqual("notApplicable", statuses["database-02"])
+        self.assertEqual("not applicable", statuses["database-02"])
 
     def test_personal_data_signals_make_privacy_item_applicable(self):
         statuses = {row[0]: row[4] for row in self.build_workbook({"app/customers.py": "X = 1\n"})["Scores"].iter_rows(min_row=2, values_only=True)}
-        self.assertNotEqual("notApplicable", statuses["database-02"])
+        self.assertNotEqual("not applicable", statuses["database-02"])
 
     def test_build_notes_unread_files(self):
         plan = self.plan()

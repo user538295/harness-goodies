@@ -14,7 +14,7 @@ model ScoreRow {
   area: string;
   type: ScoreType;
   extra: boolean;
-  /** notApplicable and unscored rows carry no score and are excluded from totals; unscored shows the rationale "unscored: no valid evidence". */
+  /** The Status cell shows "scored", "not applicable" or "unscored". notApplicable and unscored rows carry no score and are excluded from totals; unscored shows the rationale "unscored: no valid evidence". */
   status: RowStatus;
   score?: int32;
   matchedAnchor?: string;

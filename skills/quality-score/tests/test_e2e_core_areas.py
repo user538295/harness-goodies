@@ -17,7 +17,7 @@ from tests.test_e2e_profiles import ALWAYS, OVERALL_LABEL, SUMMARY_AREA, SUMMARY
 
 NO_TESTS = {"README.md": "# demo\n", "app/__init__.py": "", "app/main.py": "def main():\n    return 1\n", "app/util.py": "X = 1\n"}
 ABSENT_SCORE = 1
-SCORED, UNSCORED, NOT_APPLICABLE = "scored", "unscored", "notApplicable"
+SCORED, UNSCORED, NOT_APPLICABLE = "scored", "unscored", "not applicable"
 SCORES_ID, SCORES_STATUS, SCORES_SCORE, SCORES_EVIDENCE = 0, 4, 5, 7
 ABSENCE_RATIONALE = "The project has no tests."
 

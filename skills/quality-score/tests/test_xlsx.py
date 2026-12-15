@@ -8,11 +8,11 @@ from datetime import datetime
 from openpyxl import Workbook, load_workbook
 
 from scoring import rubric as rubric_module
-from scoring.aggregate import NOT_APPLICABLE, TYPE_JUDGED_TOOL_UNAVAILABLE, build_rows, summarize
+from scoring.aggregate import NOT_APPLICABLE, SCORED, TYPE_JUDGED_TOOL_UNAVAILABLE, UNSCORED, build_rows, summarize
 from scoring.errors import OutputError
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult
 from scoring.xlsx_cache import inject_cached_values
-from scoring.xlsx_writer import (RUBRIC_HEADER, RunInfo, SCORES_HEADER, SHEET_TITLES, WorkbookInput, file_name, free_path, summary_cache, write)
+from scoring.xlsx_writer import (NOT_APPLICABLE_LABEL, RUBRIC_HEADER, RunInfo, SCORES_HEADER, SHEET_TITLES, WorkbookInput, file_name, free_path, summary_cache, write)
 from tests.support import RUBRIC_PATH
 
 DATE = datetime(2026, 12, 15, 9, 30, 0)
@@ -149,6 +149,25 @@ class WorkbookTest(FolderTestCase):
         for item_id in set(types) - unavailable:
             self.assertEqual(by_id[item_id].type, types[item_id])
 
+    def test_scores_sheet_status_shows_the_display_labels(self):  # plan C6: "scored", "not applicable" or "unscored"
+        data = make_input()
+        by_id = {row.itemId: row for row in data.rows}
+        self.assertEqual({SCORED, NOT_APPLICABLE, UNSCORED}, {row.status for row in data.rows})  # the fixture shows every status
+        scores = load_workbook(write(data, self.folder))["Scores"]
+        statuses = {scores.cell(row=r, column=1).value: scores.cell(row=r, column=5).value for r in range(2, scores.max_row + 1)}
+        self.assertEqual({"scored", NOT_APPLICABLE_LABEL, "unscored"}, set(statuses.values()))
+        for item_id, status in statuses.items():
+            self.assertEqual({SCORED: "scored", NOT_APPLICABLE: NOT_APPLICABLE_LABEL, UNSCORED: "unscored"}[by_id[item_id].status], status)
+
+    def test_summary_formulas_match_the_status_texts_in_the_scores_sheet(self):  # a live recount only works when both sides use the same text
+        book = load_workbook(write(make_input(), self.folder))
+        shown = {cell.value for cell in book["Scores"]["E"][1:]}
+        formula = book["Summary"]["D2"].value
+        self.assertIn(NOT_APPLICABLE_LABEL, shown)
+        self.assertIn('"<>%s"' % NOT_APPLICABLE_LABEL, formula)
+        self.assertIn('"scored"', book["Summary"]["C2"].value)
+        self.assertIn("scored", shown)
+
     def test_rubric_sheet_types_are_the_item_types(self):
         data = make_input()
         rubric_sheet = load_workbook(write(data, self.folder))["Rubric"]
@@ -162,7 +181,7 @@ class WorkbookTest(FolderTestCase):
         rows = [[scores.cell(row=r, column=c).value for c in range(1, 7)] for r in range(2, scores.max_row + 1)]
         averages, scored_total, total = [], 0, 0
         for index, area in enumerate(data.summary.areas, start=2):
-            mine = [r for r in rows if r[1] == area.area and r[4] != NOT_APPLICABLE]
+            mine = [r for r in rows if r[1] == area.area and r[4] != NOT_APPLICABLE_LABEL]
             numbers = [r[5] for r in mine if r[4] == "scored"]
             self.assertEqual(len(numbers), summary.cell(row=index, column=3).value)
             self.assertEqual(len(mine), summary.cell(row=index, column=4).value)
@@ -184,7 +203,7 @@ class WorkbookTest(FolderTestCase):
         formulas = load_workbook(write(make_input(), self.folder))["Summary"]
         self.assertIn('Scores!$E:$E,"scored"', formulas["B2"].value)
         self.assertIn('Scores!$E:$E,"scored"', formulas["C2"].value)
-        self.assertIn('Scores!$E:$E,"<>notApplicable"', formulas["D2"].value)
+        self.assertIn('Scores!$E:$E,"<>not applicable"', formulas["D2"].value)
 
     def test_workbook_every_formula_cell_has_cached_value(self):
         data = make_input()
