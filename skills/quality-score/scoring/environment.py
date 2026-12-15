@@ -25,7 +25,8 @@ class ProcessResult(NamedTuple):
 
 
 def _stop(process):
-    """Kills the tool and every process it started (the tool leads its own session; where there are no process groups, the tool alone)."""
+    """Kills the tool and every process it started (the tool leads its own session; where there are no process groups, the tool alone), and
+    collects it."""
     try:
         if hasattr(os, "killpg"):
             os.killpg(process.pid, signal.SIGKILL)
@@ -33,11 +34,12 @@ def _stop(process):
             process.kill()
     except ProcessLookupError:
         pass  # it ended by itself just now
+    process.communicate()
 
 
 def run_process(argv, cwd, timeout=TOOL_TIMEOUT_SECONDS):
     """Runs `argv` in `cwd` and returns its exit code and text output; a program that cannot start is a NOT_STARTED_CODE result and one
-    that runs past `timeout` seconds is stopped and a TIMED_OUT_CODE result."""
+    that runs past `timeout` seconds is stopped and a TIMED_OUT_CODE result. An interrupt stops the tool too, then propagates."""
     try:
         process = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
                                    encoding="utf-8", errors="replace", start_new_session=True)
@@ -47,8 +49,10 @@ def run_process(argv, cwd, timeout=TOOL_TIMEOUT_SECONDS):
         stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _stop(process)
-        process.communicate()
         return ProcessResult(TIMED_OUT_CODE, "", "timed out after %d seconds" % timeout)
+    except BaseException:  # an interrupt must not leave the tool running: it leads its own session, so the terminal's Ctrl-C misses it
+        _stop(process)
+        raise
     return ProcessResult(process.returncode, stdout, stderr)
 
 
