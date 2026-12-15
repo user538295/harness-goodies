@@ -1,0 +1,159 @@
+"""The rubric data file `rubric.json` (C1): the single source of truth for item IDs, areas, anchors, applicability and the
+thresholds that turn a tool number into a score. `load` reads it into a `Rubric` and rejects a file whose `version` is not
+RUBRIC_VERSION, a duplicate area or item id, an unknown area, type or applicability, an item without its 1, 3 or 5 sentence, a
+measured item without a measured spec (and a judged item with one) and thresholds that are not four strictly increasing numbers.
+Item ids are permanent: a later version adds items and never renames or reuses one."""
+import json
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+from scoring.errors import RubricError
+
+RUBRIC_VERSION = "1"
+MEASURED = "measured"
+JUDGED = "judged"
+ITEM_TYPES = (MEASURED, JUDGED)
+APPLICABILITIES = ("always", "ui", "database", "api", "personalData")
+ANCHOR_KEYS = ("one", "three", "five")
+SCORE_BANDS = 5
+THRESHOLD_COUNT = SCORE_BANDS - 1  # upper bounds between five bands
+
+
+@dataclass(frozen=True)
+class Anchors:
+    one: str
+    three: str
+    five: str
+
+
+@dataclass(frozen=True)
+class MeasuredSpec:
+    tool_id: str
+    thresholds: Tuple[float, ...]
+    higher_is_better: bool
+
+
+@dataclass(frozen=True)
+class RubricItem:
+    id: str
+    area: str
+    type: str
+    extra: bool
+    applies_to: str
+    anchors: Anchors
+    measured: Optional[MeasuredSpec]
+
+
+@dataclass(frozen=True)
+class Area:
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class Rubric:
+    version: str
+    areas: Tuple[Area, ...]
+    items: Tuple[RubricItem, ...]
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _mapping(value, what):
+    if not isinstance(value, dict):
+        raise RubricError("%s must be an object" % what)
+    return value
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _areas(document):
+    areas = document.get("areas")
+    if not isinstance(areas, list) or not areas:
+        raise RubricError("areas must be a non-empty list")
+    result, seen = [], set()
+    for raw in areas:
+        raw = _mapping(raw, "an area")
+        if not _text(raw.get("id")) or not _text(raw.get("name")):
+            raise RubricError("an area needs a non-empty id and name")
+        if raw["id"] in seen:
+            raise RubricError("duplicate area id %s" % raw["id"])
+        seen.add(raw["id"])
+        result.append(Area(raw["id"], raw["name"]))
+    return tuple(result)
+
+
+def _anchors(raw, item_id):
+    raw = raw if isinstance(raw, dict) else {}
+    for key in ANCHOR_KEYS:
+        if not _text(raw.get(key)):
+            raise RubricError("item %s needs a non-empty %s anchor" % (item_id, key))
+    return Anchors(*(raw[key] for key in ANCHOR_KEYS))
+
+
+def _measured(raw, item_id):
+    raw = _mapping(raw, "the measured spec of %s" % item_id)
+    thresholds = raw.get("thresholds")
+    valid = (isinstance(thresholds, list) and len(thresholds) == THRESHOLD_COUNT and all(_number(t) for t in thresholds)
+             and all(low < high for low, high in zip(thresholds, thresholds[1:])))
+    if not valid:
+        raise RubricError("item %s thresholds must be %d strictly increasing numbers" % (item_id, THRESHOLD_COUNT))
+    if not _text(raw.get("toolId")):
+        raise RubricError("item %s measured spec needs a toolId" % item_id)
+    if not isinstance(raw.get("higherIsBetter"), bool):
+        raise RubricError("item %s measured spec needs a boolean higherIsBetter" % item_id)
+    return MeasuredSpec(raw["toolId"], tuple(thresholds), raw["higherIsBetter"])
+
+
+def _item(raw, area_ids):
+    raw = _mapping(raw, "an item")
+    item_id = raw.get("id")
+    if not _text(item_id):
+        raise RubricError("an item needs a non-empty id")
+    if raw.get("area") not in area_ids:
+        raise RubricError("item %s has unknown area %s" % (item_id, raw.get("area")))
+    if raw.get("type") not in ITEM_TYPES:
+        raise RubricError("item %s has unknown type %s" % (item_id, raw.get("type")))
+    if raw.get("appliesTo") not in APPLICABILITIES:
+        raise RubricError("item %s has unknown appliesTo %s" % (item_id, raw.get("appliesTo")))
+    if not isinstance(raw.get("extra"), bool):
+        raise RubricError("item %s needs a boolean extra" % item_id)
+    anchors = _anchors(raw.get("anchors"), item_id)
+    has_spec = "measured" in raw
+    if raw["type"] == MEASURED and not has_spec:
+        raise RubricError("measured item %s needs a measured spec" % item_id)
+    if raw["type"] == JUDGED and has_spec:
+        raise RubricError("judged item %s must not have a measured spec" % item_id)
+    spec = _measured(raw["measured"], item_id) if has_spec else None
+    return RubricItem(item_id, raw["area"], raw["type"], raw["extra"], raw["appliesTo"], anchors, spec)
+
+
+def load(path):
+    """The rubric of the JSON file at `path`; a RubricError names what is wrong."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+    except OSError as error:
+        raise RubricError("cannot read %s: %s" % (path, error.strerror or error))
+    except ValueError as error:
+        raise RubricError("%s is not valid JSON: %s" % (path, error))
+    document = _mapping(document, "the rubric")
+    if document.get("version") != RUBRIC_VERSION:
+        raise RubricError("rubric version %r is not the supported version %r" % (document.get("version"), RUBRIC_VERSION))
+    areas = _areas(document)
+    raw_items = document.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
+        raise RubricError("items must be a non-empty list")
+    area_ids = {area.id for area in areas}
+    items, seen = [], set()
+    for raw in raw_items:
+        item = _item(raw, area_ids)
+        if item.id in seen:
+            raise RubricError("duplicate item id %s" % item.id)
+        seen.add(item.id)
+        items.append(item)
+    return Rubric(RUBRIC_VERSION, areas, tuple(items))

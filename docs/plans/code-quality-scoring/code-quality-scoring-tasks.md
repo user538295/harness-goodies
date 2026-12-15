@@ -153,7 +153,7 @@ flowchart LR
 
 ### Phase 1 · Score a project and open the workbook *(the walking skeleton: run the skill on a project and get a workbook of judged scores with evidence; carries the rubric format, the project profile and the workbook layout)*
 
-- [ ] **BE-1** — Rubric data file (a thin first item set: judged items plus one each of a UI, database, API, personal-data, coverage, complexity, git-history and dependency item; a version; 1/3/5 anchors; BE-16–BE-20 later extend and replace these items and keep their IDs) and its loader and validator `scoring/rubric.py`; the rubric file is JSON, load-checked like [store.py](../../../skills/estimate/estimation/store.py); the 85% bar is measured with the installed `coverage` command #backend-role
+- [x] **BE-1** — Rubric data file (a thin first item set: judged items plus one each of a UI, database, API, personal-data, coverage, complexity, git-history and dependency item; a version; 1/3/5 anchors; BE-16–BE-20 later extend and replace these items and keep their IDs) and its loader and validator `scoring/rubric.py`; the rubric file is JSON, load-checked like [store.py](../../../skills/estimate/estimation/store.py); the 85% bar is measured with the installed `coverage` command #backend-role
     - Entity · 6.0h
     - needs K1 · completes C1
     - Tests

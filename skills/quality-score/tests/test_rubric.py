@@ -1,0 +1,141 @@
+import json
+import os
+import unittest
+
+from scoring.errors import RubricError
+from scoring.rubric import APPLICABILITIES, ITEM_TYPES, RUBRIC_VERSION, load
+from tests.support import RUBRIC_PATH, RubricFileTestCase, sample_rubric
+
+# Permanent IDs: a later task may add items but never rename or drop one of these.
+GOLDEN_IDS = [
+    "solid-01", "clean-code-01", "architecture-01", "database-01", "database-02", "api-01", "ui-01",
+    "code-structure-01", "coverage-01", "test-quality-01", "readability-01", "antipatterns-01", "git-history-01",
+    "dependencies-01",
+]
+
+
+class LoadTests(RubricFileTestCase):
+    def test_load_accepts_valid_file(self):
+        document = sample_rubric()
+        document["version"] = RUBRIC_VERSION
+        rubric = load(self.write_rubric(document))
+        self.assertEqual(["solid-01", "coverage-01"], [item.id for item in rubric.items])
+        self.assertEqual("coverage", rubric.items[1].measured.tool_id)
+        self.assertEqual((40, 60, 75, 85), rubric.items[1].measured.thresholds)
+
+    def _load_broken(self, document):
+        document["version"] = RUBRIC_VERSION
+        return load(self.write_rubric(document))
+
+    def test_load_rejects_duplicate_item_id(self):
+        document = sample_rubric()
+        document["items"][1]["id"] = "solid-01"
+        with self.assertRaisesRegex(RubricError, "duplicate item id solid-01"):
+            self._load_broken(document)
+
+    def test_load_rejects_missing_anchor(self):
+        for key in ("one", "three", "five"):
+            with self.subTest(anchor=key):
+                document = sample_rubric()
+                del document["items"][0]["anchors"][key]
+                with self.assertRaisesRegex(RubricError, "solid-01.*anchor"):
+                    self._load_broken(document)
+        document = sample_rubric()
+        document["items"][0]["anchors"]["three"] = "  "
+        with self.assertRaisesRegex(RubricError, "anchor"):
+            self._load_broken(document)
+
+    def test_load_rejects_measured_item_without_spec(self):
+        document = sample_rubric()
+        del document["items"][1]["measured"]
+        with self.assertRaisesRegex(RubricError, "coverage-01.*measured spec"):
+            self._load_broken(document)
+
+    def test_load_rejects_judged_item_with_spec(self):
+        document = sample_rubric()
+        document["items"][0]["measured"] = document["items"][1]["measured"]
+        with self.assertRaisesRegex(RubricError, "judged item solid-01"):
+            self._load_broken(document)
+
+    def test_load_rejects_bad_thresholds(self):
+        for thresholds in ([1, 2, 3], [4, 3, 2, 1], [1, 1, 2, 3], ["a", 1, 2, 3]):
+            with self.subTest(thresholds=thresholds):
+                document = sample_rubric()
+                document["items"][1]["measured"]["thresholds"] = thresholds
+                with self.assertRaisesRegex(RubricError, "thresholds"):
+                    self._load_broken(document)
+
+    def test_load_rejects_unknown_area_and_wrong_version(self):
+        document = sample_rubric()
+        document["items"][0]["area"] = "nope"
+        with self.assertRaisesRegex(RubricError, "unknown area nope"):
+            self._load_broken(document)
+        document = sample_rubric()
+        document["version"] = "0"
+        with self.assertRaisesRegex(RubricError, "version"):
+            load(self.write_rubric(document))
+
+    def test_load_rejects_unknown_type_and_applicability(self):
+        for key, value in (("type", "guessed"), ("appliesTo", "mobile")):
+            with self.subTest(key=key):
+                document = sample_rubric()
+                document["items"][0][key] = value
+                with self.assertRaisesRegex(RubricError, key):
+                    self._load_broken(document)
+
+    def test_load_rejects_duplicate_area_and_non_boolean_extra(self):
+        document = sample_rubric()
+        document["areas"].append(dict(document["areas"][0]))
+        with self.assertRaisesRegex(RubricError, "duplicate area id solid"):
+            self._load_broken(document)
+        document = sample_rubric()
+        document["items"][0]["extra"] = "yes"
+        with self.assertRaisesRegex(RubricError, "extra"):
+            self._load_broken(document)
+
+    def test_load_rejects_unreadable_file(self):
+        with self.assertRaisesRegex(RubricError, "cannot read"):
+            load(os.path.join(self.folder, "absent.json"))
+        path = os.path.join(self.folder, "bad.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+        with self.assertRaisesRegex(RubricError, "not valid JSON"):
+            load(path)
+        with self.assertRaisesRegex(RubricError, "object"):
+            load(self.write_rubric([1]))
+
+    def test_load_rejects_malformed_shapes(self):
+        for mutate in (lambda d: d.pop("areas"), lambda d: d.update(items=[]), lambda d: d["items"].append("x"),
+                       lambda d: d["areas"].append({"id": "", "name": "x"}), lambda d: d["items"][0].pop("id"),
+                       lambda d: d["items"][1]["measured"].update(toolId=""),
+                       lambda d: d["items"][1]["measured"].update(higherIsBetter="yes"),
+                       lambda d: d["items"][0].update(anchors="text")):
+            with self.subTest(mutate=mutate):
+                document = sample_rubric()
+                mutate(document)
+                with self.assertRaises(RubricError):
+                    self._load_broken(document)
+
+
+class ThinRubricTests(unittest.TestCase):
+    def setUp(self):
+        self.rubric = load(RUBRIC_PATH)
+
+    def test_thin_rubric_has_one_item_per_applicability_and_type(self):
+        self.assertEqual(set(APPLICABILITIES), {item.applies_to for item in self.rubric.items})
+        self.assertEqual(set(ITEM_TYPES), {item.type for item in self.rubric.items})
+        measured_tools = {item.measured.tool_id for item in self.rubric.items if item.measured}
+        self.assertTrue({"coverage", "complexity", "git-history", "dependency-audit"} <= measured_tools)
+
+    def test_shipped_rubric_loads_and_keeps_item_ids(self):
+        self.assertEqual(RUBRIC_VERSION, self.rubric.version)
+        ids = [item.id for item in self.rubric.items]
+        self.assertEqual(GOLDEN_IDS, ids)
+        for item in self.rubric.items:
+            self.assertTrue(item.anchors.one and item.anchors.three and item.anchors.five)
+        with open(RUBRIC_PATH, encoding="utf-8") as handle:
+            self.assertEqual(RUBRIC_VERSION, json.load(handle)["version"])
+
+
+if __name__ == "__main__":
+    unittest.main()

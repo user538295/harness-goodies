@@ -1,0 +1,263 @@
+{
+  "version": "1",
+  "areas": [
+    {
+      "id": "solid",
+      "name": "SOLID"
+    },
+    {
+      "id": "clean-code",
+      "name": "Clean Code"
+    },
+    {
+      "id": "architecture",
+      "name": "Architecture design"
+    },
+    {
+      "id": "database",
+      "name": "Database design"
+    },
+    {
+      "id": "api",
+      "name": "Interface and API design"
+    },
+    {
+      "id": "ui",
+      "name": "UI design"
+    },
+    {
+      "id": "ux",
+      "name": "UX design"
+    },
+    {
+      "id": "code-structure",
+      "name": "Code structure"
+    },
+    {
+      "id": "test-coverage",
+      "name": "Test coverage"
+    },
+    {
+      "id": "test-quality",
+      "name": "Test quality"
+    },
+    {
+      "id": "readability",
+      "name": "Readability"
+    },
+    {
+      "id": "antipatterns",
+      "name": "Antipatterns and code smells"
+    }
+  ],
+  "items": [
+    {
+      "id": "solid-01",
+      "area": "solid",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Classes and modules mix many unrelated responsibilities, and changing one behaviour means editing many places.",
+        "three": "Most modules have one main job, with a few that still carry unrelated responsibilities.",
+        "five": "Every module has one reason to change, and behaviour is extended through abstractions without editing existing code."
+      }
+    },
+    {
+      "id": "clean-code-01",
+      "area": "clean-code",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Functions are long and do several things, with unclear names, deep nesting and duplicated logic.",
+        "three": "Functions are mostly short and well named, with some duplication or deep nesting left.",
+        "five": "Every function is small, does one thing, has an intention-revealing name and repeats nothing."
+      }
+    },
+    {
+      "id": "architecture-01",
+      "area": "architecture",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Layers are not separated, and business rules depend directly on frameworks, files and databases.",
+        "three": "Layers exist and mostly point inward, with some business code that still reaches outward.",
+        "five": "Dependencies always point inward, business rules know nothing of frameworks, and every outer layer is replaceable."
+      }
+    },
+    {
+      "id": "database-01",
+      "area": "database",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "database",
+      "anchors": {
+        "one": "The schema has no keys, constraints or indexes, and data is duplicated across tables.",
+        "three": "The schema is normalised with keys and constraints, but some queries lack indexes or migrations.",
+        "five": "The schema is fully constrained and indexed for its queries, every change is a reviewed migration and integrity is enforced by the database."
+      }
+    },
+    {
+      "id": "database-02",
+      "area": "database",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "personalData",
+      "anchors": {
+        "one": "Personal data is stored and logged in plain text with no stated purpose, retention or deletion path.",
+        "three": "Personal data is identified and mostly protected, but retention or deletion is incomplete.",
+        "five": "Personal data is minimised, encrypted, kept out of logs, and has a documented purpose, retention limit and tested deletion path."
+      }
+    },
+    {
+      "id": "api-01",
+      "area": "api",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "api",
+      "anchors": {
+        "one": "Endpoints are inconsistent, undocumented and return unstructured errors with no versioning.",
+        "three": "Endpoints follow one convention with documented errors, but the contract is not checked or versioned.",
+        "five": "The contract is published and tested, errors are structured and consistent, and changes are versioned without breaking clients."
+      }
+    },
+    {
+      "id": "ui-01",
+      "area": "ui",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "ui",
+      "anchors": {
+        "one": "Screens are inconsistent, ignore accessibility and duplicate styles and markup.",
+        "three": "Screens share components and basic accessibility, with some inconsistent styling or missing states.",
+        "five": "Screens use one design system, meet accessibility standards and handle loading, empty and error states everywhere."
+      }
+    },
+    {
+      "id": "code-structure-01",
+      "area": "code-structure",
+      "type": "measured",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Many functions have a very high cyclomatic complexity, so the code is hard to follow and change.",
+        "three": "Most functions have moderate complexity, with a few clear hotspots.",
+        "five": "Every function stays simple and no complexity hotspot exists."
+      },
+      "measured": {
+        "toolId": "complexity",
+        "thresholds": [
+          5,
+          8,
+          12,
+          20
+        ],
+        "higherIsBetter": false
+      }
+    },
+    {
+      "id": "coverage-01",
+      "area": "test-coverage",
+      "type": "measured",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Less than a third of the lines are covered by tests, or there are no tests.",
+        "three": "About two thirds of the lines are covered, with gaps in important logic.",
+        "five": "At least eighty-five percent of the lines are covered and every important rule is tested."
+      },
+      "measured": {
+        "toolId": "coverage",
+        "thresholds": [
+          40,
+          60,
+          75,
+          85
+        ],
+        "higherIsBetter": true
+      }
+    },
+    {
+      "id": "test-quality-01",
+      "area": "test-quality",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Tests are missing, flaky or only prove that the code runs without checking behaviour.",
+        "three": "Tests check behaviour and run reliably, with some slow, coupled or unclear ones.",
+        "five": "Tests are fast, isolated and readable, assert behaviour rather than implementation and fail for one clear reason."
+      }
+    },
+    {
+      "id": "readability-01",
+      "area": "readability",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Names are cryptic, the flow is hard to follow and comments are missing or misleading.",
+        "three": "Names and structure are mostly clear, with some places needing a careful read.",
+        "five": "Code reads like prose, names reveal intent and comments explain only why."
+      }
+    },
+    {
+      "id": "antipatterns-01",
+      "area": "antipatterns",
+      "type": "judged",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Large classes, copy-paste, dead code and stub or placeholder code are common.",
+        "three": "A few smells such as duplication or dead code remain in less important places.",
+        "five": "No known smells, duplication, dead code or placeholder code remain."
+      }
+    },
+    {
+      "id": "git-history-01",
+      "area": "antipatterns",
+      "type": "measured",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Most recent changes land in a few files that change nearly every commit, with unclear commit messages.",
+        "three": "Some files change much more often than the rest, but commits are mostly clear and small.",
+        "five": "Changes spread evenly, commits are small and explain why, and no file is a churn hotspot."
+      },
+      "measured": {
+        "toolId": "git-history",
+        "thresholds": [
+          2,
+          5,
+          10,
+          20
+        ],
+        "higherIsBetter": false
+      }
+    },
+    {
+      "id": "dependencies-01",
+      "area": "architecture",
+      "type": "measured",
+      "extra": false,
+      "appliesTo": "always",
+      "anchors": {
+        "one": "Several dependencies have known vulnerabilities or are abandoned.",
+        "three": "Dependencies are current apart from a few outdated ones, with no known critical vulnerabilities.",
+        "five": "Every dependency is current, maintained and free of known vulnerabilities."
+      },
+      "measured": {
+        "toolId": "dependency-audit",
+        "thresholds": [
+          0,
+          1,
+          3,
+          10
+        ],
+        "higherIsBetter": false
+      }
+    }
+  ]
+}
