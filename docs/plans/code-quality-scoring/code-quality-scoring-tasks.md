@@ -205,7 +205,7 @@ flowchart LR
         - #integration_test — `test_workbook_has_four_fixed_sheets_and_one_row_per_item` — sheet names, column order and one Scores row per item
         - #integration_test — `test_workbook_every_formula_cell_has_cached_value` — reloading with values only shows no empty formula cell
         - #integration_test — `test_two_runs_share_item_ids_and_rubric_version` — two workbooks carry the same IDs and version in Run Info
-- [ ] **BE-7** — Entry script `quality_score.py` and `scoring/cli.py`: path default is the current folder; one-line stop when `openpyxl` is missing; judged flow wired end to end; workbook written to the current folder; project files untouched, working files outside the project; prints path and overall score #backend-role
+- [x] **BE-7** — Entry script `quality_score.py` and `scoring/cli.py`: path default is the current folder; one-line stop when `openpyxl` is missing; judged flow wired end to end; workbook written to the current folder; project files untouched, working files outside the project; prints path and overall score #backend-role
     - Frameworks & Drivers · 5.0h
     - needs BE-2, BE-3, BE-4, BE-5, BE-6 · completes S1, S2, S27, S29
     - Tests
