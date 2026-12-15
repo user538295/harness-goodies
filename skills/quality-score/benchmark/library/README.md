@@ -17,7 +17,7 @@ slugify("Hello, World!")   # 'hello-world'
 parse_duration("1h30m")    # 5400
 ```
 
-`parse_duration` returns the number of seconds, or `None` when the text holds no duration.
+`parse_duration` returns the number of seconds: `0` when the text holds no duration, `None` when it cannot be read at all.
 
 ## Test
 

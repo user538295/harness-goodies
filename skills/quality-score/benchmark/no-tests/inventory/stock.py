@@ -1,8 +1,9 @@
 def load_stock(path):
     stock = {}
-    for line in open(path):
-        name, count = line.strip().split(",")
-        stock[name] = int(count)
+    with open(path) as handle:
+        for line in handle:
+            name, count = line.strip().split(",")
+            stock[name] = int(count)
     return stock
 
 

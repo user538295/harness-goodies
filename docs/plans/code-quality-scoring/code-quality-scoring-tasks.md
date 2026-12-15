@@ -437,7 +437,7 @@ flowchart LR
     - Tests
         - #unit_test — `test_calibration_catalogue_every_case_has_expected_band` — each case has a file, an item and an expected score band
         - #integration_test — `test_fixtures_run_through_pipeline_with_canned_judges` — the fixtures run end to end with canned judge output
-- [ ] **T-9** — Calibration runs #tester-role
+- [x] **T-9** — Calibration runs #tester-role
     - — · 5.0h
     - needs BE-22 · completes S30, S31
     - Tests

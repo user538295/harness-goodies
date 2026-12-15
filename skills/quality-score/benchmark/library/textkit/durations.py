@@ -6,7 +6,7 @@ DURATION_PART = re.compile(r"(\d+)([hms])")
 
 
 def parse_duration(text):
-    """The seconds in a text such as '1h30m', or None when it cannot be read."""
+    """The seconds in a text such as '1h30m': 0 when it holds no duration, None when it cannot be read at all."""
     try:
         total = 0
         for amount, unit in DURATION_PART.findall(text):

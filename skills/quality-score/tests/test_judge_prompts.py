@@ -106,6 +106,13 @@ class PromptTests(unittest.TestCase):
         self.assertIn("notApplicable to true", prompt)
         self.assertNotIn("N/A", prompt.replace('"N/A" as a score', ""))
 
+    def test_prompt_scores_absent_practice_instead_of_not_applicable(self):
+        """Calibration: two real runs flipped between a score and notApplicable on items every project can answer (S31)."""
+        prompt = build_prompt(self.rubric, ALL_LAYERS, self.slice, self.root)
+        self.assertIn("An item that is listed applies to this project", prompt)
+        self.assertIn("a practice that is missing, or a thing the project does not have", prompt)
+        self.assertIn("is scored against the anchors, never marked notApplicable", prompt)
+
     def test_prompt_leaves_out_inapplicable_and_measured_items(self):
         applicable = judged_items(self.rubric, NO_LAYERS)
         self.assertLess(len(applicable), len(self.rubric.items))

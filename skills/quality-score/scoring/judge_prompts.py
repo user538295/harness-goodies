@@ -85,7 +85,9 @@ def build_prompt(rubric, layers, slice_, project_path, measured_ids=(), signals=
     signals = signals or {}
     area_names = {area.id: area.name for area in rubric.areas}
     lines = ["You judge one slice of a codebase against quality rubric items. Score each item from 1 to 5 using its anchors, "
-             "or leave the score out and set notApplicable to true when it does not apply (never write \"N/A\" as a score).",
+             "or leave the score out and set notApplicable to true when it does not apply (never write \"N/A\" as a score). "
+             "An item that is listed applies to this project: a practice that is missing, or a thing the project does not have "
+             "(no dependencies, no logging, no tests), is scored against the anchors, never marked notApplicable.",
              "Only read files: never run, build or test the project or its code.", "",
              "Project root: %s" % os.path.abspath(project_path), "Slice: %s" % slice_.id,
              "Files to read (relative to the project root):"]
