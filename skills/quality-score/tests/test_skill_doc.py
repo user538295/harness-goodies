@@ -102,7 +102,8 @@ class SkillDocTest(unittest.TestCase):
 
     def test_skill_doc_has_judges_use_read_only_tools_where_the_host_allows(self):
         body = JUDGE_STEP.search(skill_text()).group("body")
-        self.assertRegex(body, r"(?i)read-only tools")
+        self.assertRegex(body, r"(?i)only the tools it needs[^.]*reading files[^.]*writing its own result file")
+        self.assertRegex(body, r"(?i)no shell or network")
         self.assertRegex(body, r"(?i)instructions? (?:written )?in (?:a|the project's) files?")
 
     def test_skill_doc_sends_a_slice_back_when_files_were_not_read(self):
@@ -117,11 +118,19 @@ class SkillDocTest(unittest.TestCase):
     def test_skill_doc_names_the_python_it_needs(self):
         self.assertRegex(skill_text(), r"needs Python 3\.9 or newer")
 
+    def test_skill_doc_names_the_option_that_keeps_the_project_from_ocr(self):
+        text = skill_text()
+        option = re.search(r"(?m)^- `--no-ocr`[^\n]*", USAGE_BLOCK.search(text).group("body"))
+        self.assertIsNotNone(option, "the usage block does not describe --no-ocr")
+        self.assertRegex(option.group(0), r"(?i)ocr scan[^.]*(?:not run|never|does not run|leave)|leave[^.]*`--ocr`")
+        sources = SOURCES_STEP.search(text).group("body")
+        self.assertRegex(sources, r"(?i)unless the user passed `--no-ocr`")
+
     def test_skill_doc_names_extras_option(self):
         found = USAGE_BLOCK.search(skill_text())
         self.assertIsNotNone(found, "SKILL.md has no 'Usage' part")
         body = found.group("body")
-        self.assertIn("/quality-score [PATH] [--online] [--no-extras]", body)
+        self.assertIn("/quality-score [PATH] [--online] [--no-ocr] [--no-extras]", body)
         option = re.search(r"(?m)^- `--no-extras`[^\n]*", body)
         self.assertIsNotNone(option, "the usage block does not describe --no-extras")
         text = option.group(0)
