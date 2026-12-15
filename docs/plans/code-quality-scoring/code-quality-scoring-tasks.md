@@ -309,7 +309,7 @@ flowchart LR
     - needs BE-11, FE-1 · completes S6
     - Tests
         - #unit_test — `test_skill_doc_mentions_fallback_label_and_no_project_code` — the text names "judged (tool unavailable)" and states no project code runs
-- [ ] **T-4** — Measured, fallback and non-git fixtures through the pipeline #tester-role
+- [x] **T-4** — Measured, fallback and non-git fixtures through the pipeline #tester-role
     - — · 3.0h
     - needs BE-12, BE-13, FE-3 · completes S5, S6, S7, S8, S28
     - Tests
