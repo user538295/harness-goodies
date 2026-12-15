@@ -188,7 +188,7 @@ flowchart LR
         - #unit_test — `test_merge_unscored_after_rescore` — a still-invalid item becomes an unscored row with the rationale "unscored: no valid evidence"
         - #integration_test — `test_merge_reports_slice_shortfall_and_failed_slice` — a slice that read fewer files than assigned, or failed, is reported and not scored over
         - #integration_test — `test_validate_against_real_tree_on_disk` — references are checked against files in a temp project
-- [ ] **BE-5** — Scoring and aggregation core `scoring/aggregate.py` (pure, no I/O): row status, area averages, equal-weight overall, "scored X of Y" #backend-role
+- [x] **BE-5** — Scoring and aggregation core `scoring/aggregate.py` (pure, no I/O): row status, area averages, equal-weight overall, "scored X of Y" #backend-role
     - Entity · 4.0h
     - needs BE-1, BE-4 · completes S23
     - Tests
