@@ -97,6 +97,16 @@ class AggregateTest(unittest.TestCase):
         everything = summarize(rb, rows_of(rb, not_applicable={"a-1", "u-1", "u-2"}))
         self.assertEqual((None, 0, 0), (everything.overall, everything.scoredItems, everything.totalItems))
 
+    def test_a_judge_cannot_drop_an_item_that_applies_to_every_project(self):
+        """notApplicable is a correction of the layer detection (a UI item on a project the detector took for one with a UI), not a way out of
+        a hard item; an item every project is scored on that no judge scored is unscored, which Run Info and a note then show."""
+        rb = rubric(item("a-1", "a"), item("u-1", "a", applies_to="ui"))
+        elsewhere = JudgedScore("a-1", None, True, None, (), "the files are in another slice")
+        no_ui = JudgedScore("u-1", None, True, None, (), "no user interface")
+        rows = {row.itemId: row for row in rows_of(rb, [elsewhere, no_ui])}
+        self.assertEqual(("unscored", UNSCORED_RATIONALE), (rows["a-1"].status, rows["a-1"].rationale))
+        self.assertEqual("notApplicable", rows["u-1"].status)
+
     def test_test_items_are_never_not_applicable(self):
         rb = rubric(item("coverage-01", "test-coverage", "measured"), item("test-quality-01", "test-quality"), item("a-1", "a"))
         notes = JudgedScore("test-quality-01", None, True, None, (), "no tests")

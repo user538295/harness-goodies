@@ -25,9 +25,8 @@ def make_input(project="demo", scores=None, rubric=None):
     rubric = rubric or rubric_module.load(RUBRIC_PATH)
     ids = [item.id for item in rubric.items]
     scores = [JudgedScore(ids[0], 5, False, "Best", (EvidenceRef("a.py", 1),), "=why <b> & more"),
-              JudgedScore(ids[1], 3, False, "Fine", (EvidenceRef("a.py", 2),), "ok"),
-              JudgedScore(ids[2], None, True, None, (), "")] if scores is None else scores
-    rows = build_rows(rubric, MergeResult(tuple(scores), ()), (), ())
+              JudgedScore(ids[1], 3, False, "Fine", (EvidenceRef("a.py", 2),), "ok")] if scores is None else scores
+    rows = build_rows(rubric, MergeResult(tuple(scores), ()), (), (ids[2],))  # the third item does not apply to the project
     info = RunInfo(DATE, project, "abc123", rubric.version, ("python",), ("core",), ("cloc",), (), 7)
     return WorkbookInput(rows, summarize(rubric, rows), info, rubric)
 

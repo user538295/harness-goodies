@@ -5,7 +5,7 @@ and an area without a scored row is left out of that mean (None when no area has
 from dataclasses import dataclass
 from typing import Dict, Iterable, Optional, Tuple
 
-from scoring.rubric import MEASURED, TEST_AREAS, Rubric
+from scoring.rubric import ALWAYS, MEASURED, TEST_AREAS, Rubric
 from scoring.validator import MergeResult, UNSCORED_RATIONALE
 
 SCORED = "scored"
@@ -70,7 +70,8 @@ def build_rows(rubric: Rubric, judged: MergeResult, measured: Iterable[MeasuredR
         answer = judged_by_id.get(item_id)
         kind = TYPE_MEASURED if rubric_item.type == MEASURED else TYPE_JUDGED
         never_na = rubric_item.area in TEST_AREAS
-        if not never_na and (item_id in skipped or (item_id not in measured_by_id and answer is not None and answer.notApplicable)):
+        judged_na = rubric_item.applies_to != ALWAYS and item_id not in measured_by_id and answer is not None and answer.notApplicable
+        if not never_na and (item_id in skipped or judged_na):
             rows.append(_row(rubric_item, NOT_APPLICABLE, kind, rationale=NOT_APPLICABLE_RATIONALE))
         elif item_id in measured_by_id:
             result = measured_by_id[item_id]
