@@ -84,7 +84,7 @@
       "anchors": {
         "one": "Subclasses and implementations break the contract of their base, with overrides that throw, do nothing or need type checks by callers.",
         "three": "Subtypes mostly honour their base contract, with a few overrides that narrow behaviour or need a special case in callers.",
-        "five": "Every subtype can replace its base everywhere without callers noticing, because contracts are explicit and respected."
+        "five": "Every subtype can replace its base everywhere without callers noticing, because contracts are explicit and respected; code with no subtypes has nothing to break and sits here."
       }
     },
     {
@@ -96,7 +96,7 @@
       "anchors": {
         "one": "Interfaces are large catch-alls, and implementers must supply methods they never use.",
         "three": "Most interfaces are focused, with a few wide ones whose clients use only part.",
-        "five": "Every interface is small and shaped by what its clients need, so no implementer or client depends on a method it does not use."
+        "five": "Every interface is small and shaped by what its clients need, so no implementer or client depends on a method it does not use; code with no interfaces has no wide one and sits here."
       }
     },
     {
@@ -168,7 +168,7 @@
       "anchors": {
         "one": "Objects expose their fields, callers reach through chains of objects, and logic lives far from the data it uses.",
         "three": "Most objects hide their data and expose behaviour, with some public fields and chained calls left.",
-        "five": "Objects hide their data behind behaviour, callers talk only to their direct collaborators, and logic lives next to the data it works on."
+        "five": "Objects hide their data behind behaviour, callers talk only to their direct collaborators, and logic lives next to the data it works on; code with no objects, only plain functions, exposes no state and sits here."
       }
     },
     {
@@ -236,8 +236,8 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Business concepts are loose strings, maps and primitives, and business rules are spread across services that only move data.",
-        "three": "The main business concepts have their own types, with some rules still held outside them in service code.",
+        "one": "Business concepts are loose strings, maps and primitives although the project has business rules to protect, and those rules are spread across services that only move data.",
+        "three": "The main business concepts have their own types, with some rules still held outside them in service code; a project whose few business rules are plain checks that plain values can carry also sits here, with or without types.",
         "five": "Business concepts are explicit types that enforce their own rules in the language of the business, so invalid states cannot be built."
       }
     },
@@ -520,7 +520,7 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "There is no test setup and no coverage tooling, so nobody can see what the tests cover.",
+        "one": "There is no coverage tooling, so nobody can see what the tests cover; tests that run but are never measured sit here, and a project with no tests at all sits here too.",
         "three": "Coverage can be measured with a command, but no threshold is enforced and the figure is not tracked.",
         "five": "Coverage is measured on every build, a minimum is enforced so it cannot drop, and the report is kept with the project."
       }
@@ -630,7 +630,7 @@
       "anchors": {
         "one": "Formatting and style change from file to file, and the same job is done in several different ways.",
         "three": "Style is mostly consistent, with some files or areas that follow another convention.",
-        "five": "One enforced style and one way of doing each common task are used everywhere, so any file looks like it came from the same hand."
+        "five": "One style (enforced by a formatter or linter, or plainly kept in a small project) and one way of doing each common task are used everywhere, so any file looks like it came from the same hand."
       }
     },
     {
@@ -826,7 +826,7 @@
       "anchors": {
         "one": "Calls to other systems can wait forever, and failed calls are never retried or are retried without limit.",
         "three": "Most calls to other systems have timeouts, and the common failures are retried, but some retries lack a limit or a pause.",
-        "five": "Every call to another system has a timeout, retries are limited and paused and only for safe operations, and the failure modes are tested."
+        "five": "Every call to another system has a timeout, retries are limited and paused and only for safe operations, and the failure modes are tested; code that calls no other system cannot hang on one and sits here."
       }
     },
     {
@@ -836,7 +836,7 @@
       "extra": true,
       "appliesTo": "always",
       "anchors": {
-        "one": "The program prints unstructured text or nothing at all, and a failure leaves no trace to follow.",
+        "one": "Nothing is logged or only unstructured text is printed (a library with no logging or error-reporting hook counts here), and a failure leaves no trace to follow.",
         "three": "Logs have levels and context for the main flows, but they are not structured and some failures go unlogged.",
         "five": "Logs are structured with a correlation identifier, every failure is logged once with its context, and errors reach a reporting channel."
       }
@@ -874,7 +874,7 @@
       "anchors": {
         "one": "Data is fetched in loops one record at a time, and memory, connections or handles grow without limit.",
         "three": "Data access is mostly batched and resources are mostly released, with a few unbounded queries or leaks.",
-        "five": "Data access is batched and paginated, resources are bounded and released, and the design scales out without shared state."
+        "five": "Data access is batched and paginated (or the code touches no data store and no remote service), resources are bounded and released (a small input file read whole is bounded), and the design scales out without shared state."
       }
     },
     {
