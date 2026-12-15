@@ -163,7 +163,7 @@ flowchart LR
         - #unit_test — `test_load_rejects_unknown_area_and_wrong_version` — an unknown area or a wrong version fails to load
         - #unit_test — `test_thin_rubric_has_one_item_per_applicability_and_type` — the thin set holds every applicability and item type that Phases 2, 4 and 6 need
         - #integration_test — `test_shipped_rubric_loads_and_keeps_item_ids` — the shipped file loads and its IDs match a golden list
-- [ ] **BE-2** — Project detector `scoring/detector.py`: name from the folder, commit (absent outside git), languages, layers present, size; git read through an injected runner #backend-role
+- [x] **BE-2** — Project detector `scoring/detector.py`: name from the folder, commit (absent outside git), languages, layers present, size; git read through an injected runner #backend-role
     - Interface Adapter · 4.0h
     - needs K1 · completes C2
     - Tests

@@ -39,3 +39,12 @@ class RubricFileTestCase(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(document, handle)
         return path
+
+
+def make_files(root, files):
+    """Writes `{relative path: text}` under `root`, creating folders."""
+    for relative, text in files.items():
+        path = os.path.join(root, *relative.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
