@@ -474,7 +474,7 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Below forty percent of the lines are covered by tests, or there are no tests.",
+        "one": "Forty percent or less of the lines are covered by tests, or there are no tests.",
         "three": "About two thirds of the lines are covered, with gaps in important logic.",
         "five": "Above eighty-five percent of the lines are covered by tests."
       },
@@ -724,7 +724,7 @@
       "anchors": {
         "one": "More than seventy-five percent of all file changes land in the ten percent most-changed files.",
         "three": "About half of all file changes land in the ten percent most-changed files.",
-        "five": "Fewer than thirty percent of all file changes land in the ten percent most-changed files."
+        "five": "Thirty percent or fewer of all file changes land in the ten percent most-changed files."
       },
       "measured": {
         "toolId": "git-history",
