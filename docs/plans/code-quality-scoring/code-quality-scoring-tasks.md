@@ -247,7 +247,7 @@ flowchart LR
         - #integration_test — `test_monorepo_run_run_info_lists_languages_and_layers` — a monorepo fixture is scored as one project and Run Info lists all its languages and layers
         - #unit_test — `test_detect_personal_data_flag` — signals of personal data set the flag, otherwise it is off
         - #integration_test — `test_no_personal_data_marks_privacy_item_not_applicable` — the privacy item is N/A end to end
-- [ ] **T-2** — Library and monorepo fixtures through the whole pipeline #tester-role
+- [x] **T-2** — Library and monorepo fixtures through the whole pipeline #tester-role
     - — · 3.0h
     - needs BE-7, BE-8, BE-9 · completes S3, S18, S19, S20
     - Tests
@@ -343,7 +343,7 @@ flowchart LR
 
 ### Phase 6 · Keep the package list private unless I opt in *(dependency checks stay offline by default; an opt-in switch allows online lookups)*
 
-- [ ] **BE-15** — Dependency-audit adapter: offline checks by default, online lookups only behind the opt-in switch, online checks recorded in Run Info, a failed lookup falls back to judged with a note #backend-role
+- [x] **BE-15** — Dependency-audit adapter: offline checks by default, online lookups only behind the opt-in switch, online checks recorded in Run Info, a failed lookup falls back to judged with a note #backend-role
     - Interface Adapter · 6.0h
     - needs BE-11 · completes S36, S37
     - Tests
