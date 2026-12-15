@@ -16,3 +16,6 @@ __pycache__/
 
 # Node (OpenCode plugin test dependencies)
 node_modules/
+
+# /estimate data (scale, per-feature estimates, report)
+.harness-goodies/
