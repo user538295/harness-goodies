@@ -269,7 +269,7 @@ flowchart LR
     - needs BE-10, FE-1 · completes S33
     - Tests
         - #unit_test — `test_skill_doc_warning_is_print_only` — the warning step contains no question or wait
-- [ ] **T-3** — Large repository run #tester-role
+- [x] **T-3** — Large repository run #tester-role
     - — · 2.0h
     - needs BE-10, FE-2 · completes S4
     - Tests
