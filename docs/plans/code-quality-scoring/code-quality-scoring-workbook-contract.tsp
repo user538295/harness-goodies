@@ -31,8 +31,8 @@ model AreaSummary {
 
 model Summary {
   areas: AreaSummary[];
-  /** Mean of the area averages, equal weight per area. */
-  overall: float64;
+  /** Mean of the area averages, equal weight per area; absent when no item is scored. */
+  overall?: float64;
   scoredItems: int32;
   totalItems: int32;
 }

@@ -456,7 +456,7 @@ Findings from clean-code-review and open-code-review are normalized to one recor
 Each agent slice returns, per item, a score 1–5 or N/A, the matched anchor, at least one file and line, a rationale, and the files it read. The validator checks each reference exists and is in range and returns the items to re-score; a merge step combines slices and reports any slice that read fewer files than it was assigned. See [code-quality-scoring-judgment-contract.tsp](./code-quality-scoring-judgment-contract.tsp).
 
 **C6 — Scored results to workbook**  _(Use Cases ↔ Interface Adapters)_
-One row per item (ID, area, type including "judged (tool unavailable)", status (scored, not applicable or unscored), score, anchor, evidence, rationale), the summary (area averages, overall, scored X of Y), Run Info and the rubric for the Rubric sheet. The sheet names, column order and IDs are the comparison contract; formula cells carry cached values. See [code-quality-scoring-workbook-contract.tsp](./code-quality-scoring-workbook-contract.tsp).
+One row per item (ID, area, type including "judged (tool unavailable)", status (scored, not applicable or unscored), score, anchor, evidence, rationale), the summary (area averages, overall — absent when nothing is scored — and scored X of Y), Run Info and the rubric for the Rubric sheet. The sheet names, column order and IDs are the comparison contract; formula cells carry cached values. See [code-quality-scoring-workbook-contract.tsp](./code-quality-scoring-workbook-contract.tsp).
 
 ---
 
