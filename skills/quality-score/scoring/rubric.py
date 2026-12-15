@@ -2,6 +2,8 @@
 thresholds that turn a tool number into a score. `load` reads it into a `Rubric` and rejects a file whose `version` is not
 RUBRIC_VERSION, a duplicate area or item id, an unknown area, type or applicability, an item without its 1, 3 or 5 sentence, a
 measured item without a measured spec (and a judged item with one) and thresholds that are not four strictly increasing numbers.
+Thresholds are the inclusive upper bounds of bands 1-4 (a value equal to a threshold falls in that lower band, so exactly 85 percent
+with [40, 60, 75, 85] is band 4); anything above the last one is band 5.
 Item ids are permanent: a later version adds items and never renames or reuses one."""
 import json
 from dataclasses import dataclass
@@ -114,7 +116,7 @@ def _item(raw, area_ids):
     item_id = raw.get("id")
     if not _text(item_id):
         raise RubricError("an item needs a non-empty id")
-    if raw.get("area") not in area_ids:
+    if not isinstance(raw.get("area"), str) or raw["area"] not in area_ids:
         raise RubricError("item %s has unknown area %s" % (item_id, raw.get("area")))
     if raw.get("type") not in ITEM_TYPES:
         raise RubricError("item %s has unknown type %s" % (item_id, raw.get("type")))

@@ -6,13 +6,14 @@ import os
 import tempfile
 import unittest
 
+from scoring.rubric import RUBRIC_VERSION
+
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUBRIC_PATH = os.path.join(SKILL_DIR, "rubric.json")
-SAMPLE_VERSION = "1"
 SAMPLE_ANCHORS = {"one": "Bad.", "three": "Fine.", "five": "Best in class."}
 
 SAMPLE_RUBRIC = {
-    "version": SAMPLE_VERSION,
+    "version": RUBRIC_VERSION,
     "areas": [{"id": "solid", "name": "SOLID"}, {"id": "test-coverage", "name": "Test coverage"}],
     "items": [
         {"id": "solid-01", "area": "solid", "type": "judged", "extra": False, "appliesTo": "always", "anchors": SAMPLE_ANCHORS},

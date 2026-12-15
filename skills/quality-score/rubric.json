@@ -103,7 +103,7 @@
       "id": "database-02",
       "area": "database",
       "type": "judged",
-      "extra": false,
+      "extra": true,
       "appliesTo": "personalData",
       "anchors": {
         "one": "Personal data is stored and logged in plain text with no stated purpose, retention or deletion path.",
@@ -142,9 +142,9 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Many functions have a very high cyclomatic complexity, so the code is hard to follow and change.",
-        "three": "Most functions have moderate complexity, with a few clear hotspots.",
-        "five": "Every function stays simple and no complexity hotspot exists."
+        "one": "Average cyclomatic complexity per function is above twenty, so the code is hard to follow and change.",
+        "three": "Average cyclomatic complexity per function is about ten.",
+        "five": "Average cyclomatic complexity per function is five or less."
       },
       "measured": {
         "toolId": "complexity",
@@ -164,9 +164,9 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Less than a third of the lines are covered by tests, or there are no tests.",
+        "one": "Below forty percent of the lines are covered by tests, or there are no tests.",
         "three": "About two thirds of the lines are covered, with gaps in important logic.",
-        "five": "At least eighty-five percent of the lines are covered and every important rule is tested."
+        "five": "Above eighty-five percent of the lines are covered by tests."
       },
       "measured": {
         "toolId": "coverage",
@@ -210,21 +210,21 @@
       "extra": false,
       "appliesTo": "always",
       "anchors": {
-        "one": "Large classes, copy-paste, dead code and stub or placeholder code are common.",
-        "three": "A few smells such as duplication or dead code remain in less important places.",
-        "five": "No known smells, duplication, dead code or placeholder code remain."
+        "one": "Large classes, long methods, copy-paste and other classic code smells are common.",
+        "three": "A few classic smells such as duplication or long methods remain in less important places.",
+        "five": "No classic code smells such as large classes, long methods or duplication remain."
       }
     },
     {
       "id": "git-history-01",
       "area": "antipatterns",
       "type": "measured",
-      "extra": false,
+      "extra": true,
       "appliesTo": "always",
       "anchors": {
-        "one": "Most recent changes land in a few files that change nearly every commit, with unclear commit messages.",
-        "three": "Some files change much more often than the rest, but commits are mostly clear and small.",
-        "five": "Changes spread evenly, commits are small and explain why, and no file is a churn hotspot."
+        "one": "More than seventy-five percent of all file changes land in the ten percent most-changed files.",
+        "three": "About half of all file changes land in the ten percent most-changed files.",
+        "five": "Fewer than thirty percent of all file changes land in the ten percent most-changed files."
       },
       "measured": {
         "toolId": "git-history",
@@ -241,12 +241,12 @@
       "id": "dependencies-01",
       "area": "architecture",
       "type": "measured",
-      "extra": false,
+      "extra": true,
       "appliesTo": "always",
       "anchors": {
-        "one": "Several dependencies have known vulnerabilities or are abandoned.",
-        "three": "Dependencies are current apart from a few outdated ones, with no known critical vulnerabilities.",
-        "five": "Every dependency is current, maintained and free of known vulnerabilities."
+        "one": "Many dependencies are far out of date or abandoned.",
+        "three": "Dependencies are current apart from a few outdated ones, and none is abandoned.",
+        "five": "Every dependency is current and actively maintained."
       },
       "measured": {
         "toolId": "dependency-audit",
