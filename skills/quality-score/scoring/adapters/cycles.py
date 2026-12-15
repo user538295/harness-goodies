@@ -1,10 +1,13 @@
 """The dependency-cycle adapter (contract C3, S5): the number of circular dependencies between the project's JavaScript and TypeScript
 modules, from `madge --circular --json`, which reads import statements and runs no project code (no webpack or RequireJS config is passed,
-because madge would load those as code). madge prints a json list of cycles, each a list of files, and exits 1 when it found any. A project
+because madge would load those as code). madge also reads `.madgerc` and the `madge` key of package.json from its working folder, and a
+`webpackConfig` there is loaded as code too, so it runs in an empty temporary folder outside the project and is given the project as an
+absolute path (and as `--basedir`, which keeps the reported paths relative to the project). madge prints a json list of cycles, each a list of files, and exits 1 when it found any. A project
 without script files, a madge error or output that is not that list has no measurement: an empty list for a project madge cannot read would
 otherwise score as "no cycles"."""
 import json
 import os
+import tempfile
 
 from scoring.adapters.base import Measurement, MeasuringAdapter
 from scoring.detector import SKIPPED_FOLDERS, walk_text_files
@@ -16,6 +19,7 @@ EXIT_CODES = (0, 1)  # madge exits 1 when it found cycles; any other code is an 
 CYCLE_SEPARATOR = " > "
 EXCLUDE_PATTERN = "(^|/)(%s)/" % "|".join(sorted(SKIPPED_FOLDERS))
 ARGUMENTS = ("--circular", "--json", "--no-spinner", "--no-color", "--exclude", EXCLUDE_PATTERN)
+SCRATCH_PREFIX = "quality-score-madge-"
 
 
 def _script_extensions(project_path):
@@ -33,10 +37,12 @@ class CycleAdapter(MeasuringAdapter):
         extensions = _script_extensions(project_path)
         if not extensions:
             return self.unavailable(item_id)
-        arguments = [*ARGUMENTS, "--extensions", ",".join(extensions)]
-        if os.path.isfile(os.path.join(project_path, TS_CONFIG)):
-            arguments += ["--ts-config", TS_CONFIG]
-        result = self._run([self._which(self.executable), *arguments, "."], project_path)
+        root = os.path.abspath(project_path)
+        arguments = [*ARGUMENTS, "--extensions", ",".join(extensions), "--basedir", root]
+        if os.path.isfile(os.path.join(root, TS_CONFIG)):
+            arguments += ["--ts-config", os.path.join(root, TS_CONFIG)]
+        with tempfile.TemporaryDirectory(prefix=SCRATCH_PREFIX) as scratch_folder:
+            result = self._run([self._which(self.executable), *arguments, root], scratch_folder)
         try:
             cycles = json.loads(result.stdout)
         except ValueError:

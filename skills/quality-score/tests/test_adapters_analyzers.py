@@ -31,12 +31,14 @@ def finder(*present):
     return lambda name: "/bin/" + name if name in present else None
 
 
-def fake_run(output, code=0, version="1.2.3\n", writes=None, calls=None):
+def fake_run(output, code=0, version="1.2.3\n", writes=None, calls=None, folders=None):
     """A `run` whose version probe prints `version` and whose analysis call prints `output`; `writes` is `{file name: text}` put in the
-    folder after the analysis call's `--output` argument (a file reporter)."""
+    folder after the analysis call's `--output` argument (a file reporter); `calls` collects the argv and `folders` the cwd of every call."""
     def run(argv, cwd):
         if calls is not None:
             calls.append(argv)
+        if folders is not None:
+            folders.append(cwd)
         if argv[1:] == ["--version"]:
             return ProcessResult(0, version, "")
         if writes and "--output" in argv:
@@ -125,7 +127,17 @@ class CycleAdapterTest(RubricFileTestCase):
         calls = []
         CycleAdapter(finder("madge"), fake_run("[]", calls=calls)).measure(project, "i")
         analysis = next(argv for argv in calls if "--circular" in argv)
-        self.assertEqual(analysis[analysis.index("--ts-config") + 1], "tsconfig.json")
+        self.assertEqual(analysis[analysis.index("--ts-config") + 1], os.path.join(project, "tsconfig.json"))
+
+    def test_madge_runs_outside_the_project_so_its_config_files_never_load(self):
+        # madge reads `.madgerc` and the `madge` key of package.json from its working folder, and loads a configured `webpackConfig` as code
+        project = self.project({"src/a.js": "", ".madgerc": '{"webpackConfig": "webpack.config.js"}', "webpack.config.js": ""})
+        calls, folders = [], []
+        CycleAdapter(finder("madge"), fake_run("[]", calls=calls, folders=folders)).measure(project, "i")
+        index = next(number for number, argv in enumerate(calls) if "--circular" in argv)
+        analysis, folder = calls[index], os.path.realpath(folders[index])
+        self.assertNotEqual(os.path.commonpath([folder, os.path.realpath(project)]), os.path.realpath(project))
+        self.assertEqual((analysis[-1], analysis[analysis.index("--basedir") + 1]), (project, project))
 
 
 class ScanTest(RubricFileTestCase):
