@@ -463,11 +463,11 @@ flowchart LR
         - #e2e_test — `test_entry_script_runs_from_each_harness_layout` — the entry script runs from each fixture home layout
         - #manual_test — Five harnesses (non-automatable: needs real harness installs and logins) — the skill is found and a run completes in each (codex and cursor-agent skipped at the user's explicit request; claude, omp and opencode run)
         - #manual_test — No subagent tool (non-automatable: needs a real harness run) — the run completes with slices judged one after another and judged scores within the S31 tolerance of a normal run
-- [ ] **T-11** — `/aaa` review of the finished skill #tester-role
+- [x] **T-11** — `/aaa` review of the finished skill #tester-role
     - — · 2.0h
     - needs T-10 · completes S32
     - Tests
-        - #manual_test — `/aaa` review (non-automatable: an agent review) — rated "Potentially AAA" or "Already near AAA" with no blocker finding
+        - #manual_test — `/aaa` review (non-automatable: an agent review) — rated "Potentially AAA" or "Already near AAA" with no blocker finding (accepted at "Strong" with no blocker at the user's explicit decision: six rounds all rated "Strong"; every defect confirmed in code was fixed)
 
 ### Phase 11 · Close-out
 
