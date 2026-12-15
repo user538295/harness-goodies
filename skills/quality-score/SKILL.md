@@ -1,0 +1,60 @@
+---
+name: quality-score
+description: Scores a whole project 1-5 on 12 core quality areas plus switchable extra items, with a one-sentence anchor for 1, 3 and 5 and file:line evidence per score, and writes the result as a spreadsheet workbook `quality-score-<project>-<date>.xlsx` in the current folder. Judging agents read every file; scripts validate the evidence and compute the scores. Runs unattended. Use when the user runs /quality-score or asks to score, grade or audit the quality of a codebase.
+---
+
+# /quality-score
+
+Audits a project and writes one workbook with a 1-5 score per rubric item, the area averages and the overall score. The audited project's own files are never modified: working files live in a temporary folder outside the project, and the workbook is the only file a run adds. The run is unattended: no step asks the user anything, and the only output is warnings, notes, one-line errors, the workbook path and the overall score.
+
+`quality_score.py` needs Python 3 and `openpyxl` (`pip install openpyxl`); when `openpyxl` is missing the script prints one line saying so. Show that line and stop.
+
+## Usage
+
+`/quality-score [PATH]`
+
+- `PATH` is the project folder to audit. Without it, the current folder is audited.
+- The workbook `quality-score-<project>-<date>.xlsx` is written to the **current folder**, also when that folder is inside the audited project.
+
+## Step 0 — Locate the scripts
+
+`$BASE` is this skill's own directory, taken verbatim from the host: Claude Code and OpenCode print `Base directory for this skill: <path>`; omp prints `[Skill directory: <path>]`; in Cursor and Codex use the directory of the `SKILL.md` you were given. Only if none was reported, run this locator and capture the printed path as `$BASE`; on error, stop and show it. An explicit `QUALITY_SCORE_HOME=<skill dir>` wins, then project roots, then user roots, then the newest plugin caches. Always run the scripts as `$BASE/<file>` from the current folder; never `cd` into `$BASE`.
+
+```bash
+BASE=""; for d in "${QUALITY_SCORE_HOME:-}" .agents/skills/quality-score .claude/skills/quality-score .cursor/skills/quality-score .opencode/skills/quality-score .codex/skills/quality-score ~/.agents/skills/quality-score ~/.claude/skills/quality-score ~/.cursor/skills/quality-score ~/.config/opencode/skills/quality-score ~/.omp/agent/skills/quality-score ~/.codex/skills/quality-score "$(ls -d ~/.claude/plugins/cache/*/claude-goodies/*/skills/quality-score 2>/dev/null | sort -V | tail -1)" "$(ls -d ~/.omp/plugins/cache/plugins/*___omp-goodies___*/skills/quality-score 2>/dev/null | sort -V | tail -1)" "$(ls -d ~/.codex/plugins/cache/*/codex-goodies/*/skills/quality-score 2>/dev/null | sort -V | tail -1)" "$(ls -dt ~/.cursor/plugins/cache/*/cursor-goodies/*/skills/quality-score 2>/dev/null | head -1)" "$(ls -dt ~/.cache/opencode/npm/*/*/node_modules/opencode-goodies/skills/quality-score 2>/dev/null | head -1)"; do [ -n "$d" ] && [ -f "$d/quality_score.py" ] && { BASE="$d"; break; }; done; [ -n "$BASE" ] && echo "$BASE" || { echo "ERROR: quality-score not found in any known skills root — set QUALITY_SCORE_HOME=<skill dir>" >&2; false; }
+```
+
+## Step 1 — Plan the run
+
+```
+python3 "$BASE/quality_score.py" plan [PATH]
+```
+
+`plan` detects the project itself (name, commit, languages, layers); `python3 "$BASE/quality_score.py" detect [PATH]` prints that project profile alone and is only needed to inspect it. `plan` prints one JSON object: `workDir` (a working folder outside the project), `slices` (each with `id`, `promptFile` and the `files` assigned to it) and `skippedFiles`. An empty `slices` list means the project has no readable files: report that in one line and stop. Lines on stderr that start with `quality-score:` are warnings, notes or errors: pass them on to the user as they are; an error line (non-zero exit) ends the run.
+
+## Step 2 — Judge every slice
+
+Each slice is judged against its own prompt file, which holds the applicable rubric items with their 1/3/5 anchors, the assigned files and the exact result shape.
+
+- Start one judging agent per slice, in parallel, each told to follow the `promptFile` of its slice, read every assigned file, and write its answer (the JSON object only) to `<workDir>/<slice id>.result.json`.
+- With no subagent tool, judge the slices yourself one after another in the same way. Every slice is judged either way; none is skipped.
+
+## Step 3 — Validate the evidence
+
+```
+python3 "$BASE/quality_score.py" validate --work-dir <workDir> <result files...>
+```
+
+It prints one entry per result: `sliceId` and the `rescore` list of items whose evidence was rejected, each with the `reason`. For each slice with rejected items, judge only those items again (same result shape, same slice files, new answer for just those items), write them to `<workDir>/<slice id>.rescore.json`, and validate again. Repeat for at most two rounds; items still rejected after that are left unscored and the workbook shows them so.
+
+## Step 4 — Build the workbook
+
+```
+python3 "$BASE/quality_score.py" build --work-dir <workDir> <result files...> [--rescore <rescore files...>]
+```
+
+It writes the workbook to the current folder and prints its path and `overall score: <value>`. Lines on stderr starting with `quality-score: note:` name slices that read fewer files than assigned and files that could not be read: pass them on as notes.
+
+## Step 5 — Closing message
+
+Print only the workbook path and the overall score. When the current folder is inside the audited project, add that the workbook was added inside the project and is the only file the run added; the project's own files are unchanged.

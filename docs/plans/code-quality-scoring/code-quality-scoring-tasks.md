@@ -213,7 +213,7 @@ flowchart LR
         - #integration_test — `test_missing_openpyxl_stops_with_one_line` — the entry script run with the import blocked prints one install line and exits non-zero
         - #integration_test — `test_run_writes_workbook_to_current_folder_and_prints_path_and_score` — a fixture run with no path argument and canned judge output writes the workbook to the current folder and reports its path and score
         - #integration_test — `test_run_leaves_project_unchanged_except_workbook` — a tree hash before and after matches, also when the current folder is inside the project
-- [ ] **FE-1** — `skills/quality-score/SKILL.md` first cut: portable frontmatter, `/quality-score` usage, the locator Step 0 copied from [clean-code-review](../../../skills/clean-code-review/SKILL.md) with its own override variable, the steps, the closing message, no wording that asks or waits #frontend-role
+- [x] **FE-1** — `skills/quality-score/SKILL.md` first cut: portable frontmatter, `/quality-score` usage, the locator Step 0 copied from [clean-code-review](../../../skills/clean-code-review/SKILL.md) with its own override variable, the steps, the closing message, no wording that asks or waits #frontend-role
     - Presentation · 5.0h
     - needs BE-7 · completes S33, S35
     - Tests

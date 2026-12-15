@@ -1,0 +1,45 @@
+"""SKILL.md names the command and the steps, never asks the user anything, has portable frontmatter and resolving links. This proves
+the text, not that an agent follows it; the scripted behavior is covered by the tests of the commands."""
+import os
+import re
+import unittest
+
+from tests.support import SKILL_DIR
+
+SKILL_PATH = os.path.join(SKILL_DIR, "SKILL.md")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)", re.IGNORECASE)
+PORTABLE_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+REQUIRED_TERMS = ("/quality-score", "QUALITY_SCORE_HOME", "quality_score.py", "detect", "plan", "validate", "build", "--work-dir",
+                  "--rescore", "overall score", "workbook", "inside the project", "openpyxl", "no subagent")
+QUESTION_WORDING = re.compile(r"ask the user|\bconfirm|wait for (?:the user|approval|confirmation)|ask for approval|AskUserQuestion",
+                              re.IGNORECASE)
+
+
+def skill_text():
+    with open(SKILL_PATH, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def frontmatter_keys(text):
+    head = text.split("---\n")[1]
+    return {line.split(":", 1)[0] for line in head.splitlines() if re.match(r"^[A-Za-z][\w-]*:", line)}
+
+
+class SkillDocTest(unittest.TestCase):
+    def test_skill_doc_has_required_terms_and_no_question_wording(self):
+        text = skill_text()
+        self.assertEqual([], [term for term in REQUIRED_TERMS if term not in text])
+        self.assertEqual([], QUESTION_WORDING.findall(text))
+
+    def test_skill_doc_frontmatter_is_portable_and_links_resolve(self):
+        text = skill_text()
+        self.assertEqual(set(), frontmatter_keys(text) - PORTABLE_KEYS)
+        self.assertTrue({"name", "description"} <= frontmatter_keys(text))
+        broken = [target for target in LINK.findall(text)
+                  if not EXTERNAL.match(target) and not os.path.exists(os.path.join(SKILL_DIR, target.split("#")[0]))]
+        self.assertEqual([], broken)
+
+
+if __name__ == "__main__":
+    unittest.main()
