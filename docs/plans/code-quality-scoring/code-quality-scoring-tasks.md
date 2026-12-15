@@ -356,7 +356,7 @@ flowchart LR
     - needs BE-15, FE-1 · completes S37
     - Tests
         - #unit_test — `test_skill_doc_names_online_switch_and_offline_default` — the text names the switch and states the default
-- [ ] **T-6** — Offline default and opt-in lookup #tester-role
+- [x] **T-6** — Offline default and opt-in lookup #tester-role
     - — · 2.0h
     - needs BE-15, FE-5 · completes S36, S37
     - Tests
