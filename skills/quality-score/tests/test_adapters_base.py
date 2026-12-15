@@ -8,7 +8,7 @@ import unittest
 
 from scoring.adapters.base import (MeasuringAdapter, Measurement, OK, UNAVAILABLE, measure_items, score_for)
 from scoring.aggregate import TYPE_JUDGED_TOOL_UNAVAILABLE, TYPE_MEASURED, build_rows
-from scoring.environment import Environment, ProcessResult
+from scoring.environment import TIMED_OUT_CODE, Environment, ProcessResult
 from scoring.rubric import MeasuredSpec
 from scoring.validator import MergeResult
 from tests.support import sample_rubric
@@ -115,6 +115,21 @@ class MeasureStepTest(unittest.TestCase):
         self.step(FakeAdapter(finder(TOOL), version_run(calls)))
         self.assertTrue(calls)
         self.assertTrue(all(argv[0] == "/bin/" + TOOL for argv in calls))
+
+    def test_a_tool_that_timed_out_is_noted_instead_of_silently_judged(self):
+        class Slow(FakeAdapter):
+            def measure(self, project_path, item_id):
+                self._run(["/bin/" + TOOL, "--analyze"], project_path)
+                return self.unavailable(item_id)
+
+        def run(argv, cwd):
+            return ProcessResult(TIMED_OUT_CODE, "", "timed out after 1200 seconds")
+
+        outcome = self.step(Slow(finder(TOOL), run))
+        self.assertEqual(outcome.results, ())
+        self.assertEqual(1, len(outcome.notes))
+        self.assertIn("%s timed out" % TOOL, outcome.notes[0])
+        self.assertIn("judged", outcome.notes[0])
 
     def test_unavailable_measurement_is_never_scored(self):
         adapter = FakeAdapter(finder(TOOL), version_run())

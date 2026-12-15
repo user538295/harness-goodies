@@ -4,17 +4,20 @@ tool itself (and its version probe), through the injected `run`; `which` finds t
 through the rubric thresholds (the bands are defined in `scoring.rubric`). `measure_items` runs every measured item whose adapter is
 available (and, if it needs the network, only when the user opted in); an item with no result is simply left out, so aggregation types
 it "judged (tool unavailable)" and the judge scores it from the code."""
+import os
 import re
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional, Tuple
+from typing import Callable, Iterable, List, Optional, Tuple
 
 from scoring.aggregate import MeasuredResult
+from scoring.environment import TIMED_OUT_CODE
 from scoring.rubric import MEASURED, SCORE_BANDS, MeasuredSpec, Rubric
 
 OK = "ok"
 UNAVAILABLE = "unavailable"
 VERSION_PATTERN = re.compile(r"\d+(?:\.\d+)+\S*")
 RATIONALE = "measured by %s: %s"
+NOTE_TIMED_OUT = "%s timed out and was stopped; its item is judged from the code instead"
 
 
 @dataclass(frozen=True)
@@ -53,8 +56,18 @@ class MeasuringAdapter:
 
     def __init__(self, which: Callable, run: Callable):
         self._which = which
-        self._run = run
+        self._run = self._watched(run)
         self._version: Optional[str] = None
+        self._timed_out: List[str] = []
+
+    def _watched(self, run: Callable) -> Callable:
+        """`run`, remembering the tools it had to stop for running too long, so that their items can say why they are judged."""
+        def watched(argv, cwd):
+            result = run(argv, cwd)
+            if result.code == TIMED_OUT_CODE:
+                self._timed_out.append(os.path.basename(argv[0]))
+            return result
+        return watched
 
     def available(self) -> bool:
         return self._which(self.executable) is not None
@@ -77,7 +90,8 @@ class MeasuringAdapter:
         return Measurement(item_id, OK, value, self.tool_id, self.version(project_path), evidence)
 
     def unavailable(self, item_id: str, note: Optional[str] = None) -> Measurement:
-        return Measurement(item_id, UNAVAILABLE, None, self.tool_id, note=note)
+        timed_out = NOTE_TIMED_OUT % self._timed_out[0] if self._timed_out else None
+        return Measurement(item_id, UNAVAILABLE, None, self.tool_id, note=note or timed_out)
 
 
 def _label(measurement: Measurement) -> str:
