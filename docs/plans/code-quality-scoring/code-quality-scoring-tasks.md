@@ -386,7 +386,7 @@ flowchart LR
     - Tests
         - #unit_test — `test_test_areas_every_item_has_permanent_id_and_three_anchors` — IDs unique, anchors present
         - #integration_test — `test_no_tests_project_test_items_never_not_applicable` — the test items still appear in totals
-- [ ] **T-7** — Core areas on fixtures #tester-role
+- [x] **T-7** — Core areas on fixtures #tester-role
     - — · 3.0h
     - needs BE-16, BE-17, BE-18 · completes S22
     - Tests
