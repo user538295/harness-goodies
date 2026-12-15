@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>/quality-score — Claude Code Handout</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="card.css">
+  <!-- Source: skills/quality-score/SKILL.md (last synced: 2026-12-15) -->
+</head>
+<body>
+  <div class="card-page">
+
+    <div class="page-header">
+      <h1><code>/quality-score</code></h1>
+      <a class="back-link" href="index.html">← Back to index</a>
+    </div>
+
+    <section data-section="1-summary">
+      <h2>Summary</h2>
+      <p><strong>One command, one workbook, a 1–5 score for every quality criterion — with the evidence next to it.</strong> Audits a local project and writes <code>quality-score-&lt;project&gt;-&lt;date&gt;.xlsx</code> in the folder you started in. The workbook scores 12 core areas (51 items) and 12 switchable extra topics (24 items). Every item has a permanent ID and a one-sentence anchor for 1, 3 and 5, so two workbooks — of different projects, or of the same project months apart — can be compared item by item.</p>
+      <p>Scores come two ways. <strong>Measured</strong> items take a tool's number and map it to 1–5 through thresholds stored in the rubric. <strong>Judged</strong> items are scored by AI agents that read the whole codebase, split across parallel agents; each judged score must cite a real <code>file:line</code>, and a score without valid evidence is rejected and judged again. The scripts check the evidence and do the arithmetic; the agents never add up a score.</p>
+    </section>
+
+    <section data-section="2-when-to-use">
+      <h2>When to use</h2>
+      <p>Reviews are ad hoc, scores are opinions, and two reviews of the same code disagree. <code>/quality-score</code> gives every project the same fixed rubric, so you get an objective baseline for a codebase in any language or stack, and a way to see whether it improves. It runs unattended on a local checkout: it never prompts and never edits the audited project.</p>
+      <ul>
+        <li><code>"/quality-score"</code></li>
+        <li><code>"score the quality of this codebase"</code></li>
+        <li><code>"grade this project"</code></li>
+        <li><code>"audit the quality of ../my-app"</code></li>
+      </ul>
+    </section>
+
+    <section data-section="3-invocation">
+      <h2>Invocation</h2>
+      <pre><code>/quality-score [PATH] [--online] [--no-ocr] [--no-extras]</code></pre>
+      <ul>
+        <li><strong><code>PATH</code></strong> — the project folder to audit; without it, the current folder.</li>
+        <li><strong><code>--online</code></strong> — opt in to online dependency lookups. Without it nothing goes online and the package list never leaves the machine. With it the project's own tools look dependencies up in the package registry: <code>npm audit</code> and <code>npm outdated</code> for a <code>package.json</code>, <code>pip-audit</code> for a <code>requirements.txt</code>. Run Info lists every check that went online. A failed lookup falls back to a judged score with a visible note.</li>
+        <li><strong><code>--no-ocr</code></strong> — do not run <code>ocr scan</code>. Without this option, <code>ocr scan</code> runs whenever the <code>ocr</code> command is installed.</li>
+        <li><strong><code>--no-extras</code></strong> — switch the 12 extra topics off for the whole run: they are not judged, not measured, not scored and not counted in "scored X of Y". Only the 12 core areas are scored.</li>
+      </ul>
+      <p><strong>What the run does:</strong> it detects languages, layers (UI, database, API, tests, personal data) and size; splits every readable file into slices of about 60,000 estimated tokens each; has one judging agent per slice read its files and score the applicable items; validates the evidence and re-asks for rejected items and unread files (at most two rounds); adds measured numbers and optional findings; and writes the workbook. A harness without a subagent tool judges the slices one after another instead — every slice is still judged. The only output is warnings, notes, one-line errors, the workbook path and the overall score.</p>
+      <p><strong>The workbook</strong> has four fixed sheets. <em>Summary</em>: area averages, the overall score and "scored X of Y". <em>Scores</em>: one row per item — ID, area, type, extra flag, status, score, matched anchor sentence, evidence, rationale. <em>Rubric</em>: all items with their 1/3/5 anchors. <em>Run Info</em>: date, project, commit, rubric version, tools that ran, files read, languages, layers, size facts, optional sources (<code>ran</code> or <code>not run</code>) and online checks. Totals and averages are live formulas — edit a score in Excel or Numbers and they update — and every formula cell also carries its value, so Preview and Quick Look show numbers too.</p>
+      <p><strong>Scoring rules:</strong></p>
+      <ul>
+        <li>The overall score is the mean of the per-area averages, equal weight per area, whatever the number of items in an area.</li>
+        <li>An item that does not apply (UI, database or API items of a library; data privacy when no personal data is handled) is N/A and excluded from totals; Summary shows "scored X of Y". An area whose items are all N/A is left out of the mean. Test items are never N/A: no tests scores low.</li>
+        <li>An item still lacking valid evidence after two re-scoring rounds is never scored silently: its score cell is empty, the rationale says "unscored: no valid evidence", and it counts as not scored.</li>
+        <li>A measured item whose tool is missing becomes "judged (tool unavailable)": the agents' score with evidence is kept and the row is labelled that way.</li>
+        <li>Measured items: complexity (<code>lizard</code>), duplication (<code>jscpd</code>), dependency cycles (<code>madge</code>), change-history health (<code>git</code>), test coverage (an existing report: <code>coverage.xml</code>, <code>coverage/cobertura-coverage.xml</code>, <code>coverage.json</code>, <code>coverage/coverage-summary.json</code>, <code>lcov.info</code> or <code>coverage/lcov.info</code>) and, only with <code>--online</code>, the two dependency items. Tests are never run to produce coverage, and no project code is ever run.</li>
+        <li>Optional evidence: findings of <a href="skill-clean-code-review.html">/clean-code-review</a> (when installed, run on the project's files) and of <code>ocr scan</code> (open-code-review's CLI) are attached as extra <code>file:line</code> evidence to the items they map to. A source that is missing is "not run"; one that fails adds a visible note and the run continues.</li>
+      </ul>
+      <p><strong>What you should know before you run it:</strong></p>
+      <ul>
+        <li><strong>Your files go to model providers.</strong> The judging agents read every readable text file of the project — a <code>.env</code> file included — so its contents reach the agents' model provider. With <code>ocr</code> installed and no <code>--no-ocr</code>, <code>ocr scan</code> also sends the project's files to the LLM provider <code>ocr</code> is configured with, a different party, and loads the project's own <code>.opencodereview/rule.json</code>. A project whose folder keeps secrets is better audited from a copy without them.</li>
+        <li><strong>Cost is warned about, not capped.</strong> A very large project (2,000 files or about 1,000,000 estimated tokens) prints a size and cost warning, and the run continues without asking. Every file is still read.</li>
+        <li><strong>Dependency and build folders are not read:</strong> <code>.git</code>, <code>node_modules</code>, <code>.venv</code>, <code>dist</code>, <code>build</code>, <code>target</code>, <code>vendor</code>, <code>bin</code> and the other tooling folders, at any depth. Lockfiles, minified bundles and source maps are left out too. Run Info names what was left out.</li>
+        <li><strong>The workbook is written to the folder you started in,</strong> also when that folder is inside the audited project; it is then the only file added, and the closing message says so. The project's own files are never modified; working files live in a temporary folder outside the project. If the file name exists, a time suffix is added — no earlier workbook is overwritten.</li>
+        <li><strong>Judged scores vary a little.</strong> On the three calibration projects in <code>skills/quality-score/benchmark/</code>, two independent runs agreed within one point on 66 to 68 of 68 judged items. Calibrate on a few real projects before you trust totals.</li>
+        <li><strong>Nothing is compared for you.</strong> There is no compare feature, no weights and no <code>/aaa</code> verdict in the workbook.</li>
+        <li><strong>Harnesses tested.</strong> A full run from a local checkout was observed in Claude Code, omp and OpenCode. Codex and Cursor (<code>cursor-agent</code>) were <strong>not tested</strong>; for them only the skill locator is covered, by fixture tests of the on-disk layouts.</li>
+      </ul>
+      <p><strong>Requirements:</strong> Python 3.9 or newer and <code>openpyxl</code> (<code>pip install openpyxl</code>). With <code>openpyxl</code> missing the script prints one line saying what to install and stops. The skill is repo-only: it ships in the plugins but is not synced from <code>~/.claude</code>.</p>
+    </section>
+
+    <section data-section="4-example-1">
+      <h2>Example 1 — Scoring the current project <em>(illustrative example)</em></h2>
+      <div class="example">
+        <p><strong>Input:</strong></p>
+        <pre><code>/quality-score</code></pre>
+        <p><strong>Output / Result:</strong></p>
+        <pre><code>quality-score: note: slice slice-2: 1 assigned file(s) were not read: src/legacy/report.py
+quality-score: note: 2 item(s) have no valid evidence and are not in the overall score
+/Users/me/projects/shop/quality-score-shop-2026-12-15.xlsx
+overall score: 3.4
+
+The workbook was added inside the audited project and is the only file this run added; the project's own files are unchanged.</code></pre>
+      </div>
+    </section>
+
+    <section data-section="5-example-2">
+      <h2>Example 2 — A library, offline, without the extras <em>(illustrative example)</em></h2>
+      <div class="example">
+        <p><strong>Input:</strong></p>
+        <pre><code>/quality-score ../textkit --no-ocr --no-extras</code></pre>
+        <p><strong>Output / Result:</strong></p>
+        <pre><code>/Users/me/work/quality-score-textkit-2026-12-15.xlsx
+overall score: 3.8</code></pre>
+        <p>The UI, database and API items are N/A for a library: they are excluded from the totals, and Summary shows "scored X of Y". No file left the machine for <code>ocr</code>, and no dependency lookup went online.</p>
+      </div>
+    </section>
+
+    <section data-section="6-related-tools">
+      <h2>Related tools</h2>
+      <ul>
+        <li><a href="skill-clean-code-review.html">/clean-code-review</a> — 132 checks on code you changed. Optional evidence source: when installed, its findings on the project's files are attached to the rubric items they map to.</li>
+        <li><a href="skill-aaa.html">/aaa</a> — Benchmarks an idea or design against world-class and proposes upgrade paths. <code>/quality-score</code> itself was reviewed with it; no <code>/aaa</code> verdict goes into the workbook.</li>
+        <li><a href="skill-estimate.html">/estimate</a> — Style precedent: another repo-only Python skill that keeps its numbers in files next to your work.</li>
+      </ul>
+    </section>
+
+    <footer data-section="7-footer">
+      <h2>Links</h2>
+      <p>
+        <a href="index.html">← All handouts</a>
+        &ensp;|&ensp;
+        <a href="agentic-workflow-en.html">Agentic workflow pipeline (agentic-workflow-en.html)</a>
+      </p>
+    </footer>
+
+  </div><!-- /.card-page -->
+
+</body>
+</html>

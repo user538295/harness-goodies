@@ -317,6 +317,10 @@
           <span class="tool-name">/estimate</span>
           <span class="tool-desc">Mekkora ez valójában? Egy briefet, tervet, feladatlistát, epicet vagy feladatot Story Pointban méretez a projekt saját leszállított feature-jeihez mérve, a várható ágensidővel, tokenekkel és költséggel együtt. Minden feature becslését a valódi commitok, sorok, ágensidő és tokenek mellett őrzi a <code>.harness-goodies/estimations/</code> mappában, feature-önként külön fájlban, az <code>/estimate report</code> pedig offline HTML riportot készít belőlük arról, mennyire állják meg a helyüket a méretek és a becslések.</span>
         </a>
+        <a class="tool-item" href="skill-quality-score-hu.html">
+          <span class="tool-name">/quality-score</span>
+          <span class="tool-desc">Mennyire jó ez a kódbázis, összehasonlítható számokban? Egy teljes projektet pontoz 1–5 között 12 alapterületen és 12 kapcsolható extrán; minden pontszámhoz horgonymondat és <code>fájl:sor</code> bizonyíték tartozik, az eredmény egyetlen, élő képletes <code>.xlsx</code> munkafüzet abban a mappában, ahonnan indítottad. Amit eszköz mérni tud, azt méri, a többit párhuzamos ágensek ítélik meg; a projekt kódját nem futtatja. A fájljaid a megítélő ágensek modellszolgáltatójához kerülnek, és az <code>ocr</code> szolgáltatójához is, hacsak nem adod meg a <code>--no-ocr</code> kapcsolót.</span>
+        </a>
         <a class="tool-item" href="skill-commit-hu.html">
           <span class="tool-name">/commit</span>
           <span class="tool-desc">Commit-idő, de a message hiányzik. Beolvassa a staged diff-et, why-first törzsű Conventional Commits üzenetet ír, és commitol — vagy csak a szöveget adja vissza a <code>/commit message</code> módban.</span>

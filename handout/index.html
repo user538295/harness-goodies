@@ -317,6 +317,10 @@
           <span class="tool-name">/estimate</span>
           <span class="tool-desc">How big is this, really? Sizes a brief, plan, task list, epic or task in Story Points against your project's own delivered features, with the expected agent time, tokens and cost. Keeps each feature's estimate next to its real commits, lines, agent time and tokens in its own file under <code>.harness-goodies/estimations/</code>, and <code>/estimate report</code> turns them into an offline HTML report of how well the sizes and estimates hold up.</span>
         </a>
+        <a class="tool-item" href="skill-quality-score.html">
+          <span class="tool-name">/quality-score</span>
+          <span class="tool-desc">How good is this codebase, in numbers you can compare? Scores a whole project 1–5 on 12 core areas and 12 switchable extras, every score with an anchor sentence and <code>file:line</code> evidence, and writes one <code>.xlsx</code> workbook with live formulas to the folder you started in. Tools measure what they can, parallel agents judge the rest; no project code is run. Your files go to the judging agents' model provider, and to <code>ocr</code>'s provider unless you pass <code>--no-ocr</code>.</span>
+        </a>
         <a class="tool-item" href="skill-commit.html">
           <span class="tool-name">/commit</span>
           <span class="tool-desc">Commit time, message not. Reads the staged diff and writes a Conventional Commits message with a why-first body, then commits — or drafts the text only with <code>/commit message</code>.</span>
