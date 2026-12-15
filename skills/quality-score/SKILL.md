@@ -32,6 +32,10 @@ python3 "$BASE/quality_score.py" plan [PATH]
 
 `plan` detects the project itself (name, commit, languages, layers); `python3 "$BASE/quality_score.py" detect [PATH]` prints that project profile alone and is only needed to inspect it. `plan` prints one JSON object: `workDir` (a working folder outside the project), `slices` (each with `id`, `promptFile` and the `files` assigned to it) and `skippedFiles`. An empty `slices` list means the project has no readable files: report that in one line and stop. Lines on stderr that start with `quality-score:` are warnings, notes or errors: pass them on to the user as they are; an error line (non-zero exit) ends the run.
 
+### Size and cost warning
+
+For a very large project `plan` also prints `quality-score: note: this project is large (<files> files, <lines> lines, about <tokens> tokens): ...` on stderr. Print that line to the user exactly as it is, then continue with Step 2 in the same turn. The warning is advisory: the user has no choice to make, so the run goes on without asking and without waiting, the cost is not capped, and every slice is still judged. The same size facts are listed in the workbook's Run Info.
+
 ## Step 2 — Judge every slice
 
 Each slice is judged against its own prompt file, which holds the applicable rubric items with their 1/3/5 anchors, the assigned files and the exact result shape.

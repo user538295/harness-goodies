@@ -264,7 +264,7 @@ flowchart LR
         - #unit_test — `test_warn_below_threshold_is_silent` — a small project gets no warning
         - #unit_test — `test_warn_above_threshold_is_advisory_and_never_blocks` — a large project gets a warning and the run continues
         - #integration_test — `test_large_fixture_warns_then_completes` — a generated large tree warns, then writes the workbook
-- [ ] **FE-2** — SKILL.md prints the size and cost warning and continues without asking #frontend-role
+- [x] **FE-2** — SKILL.md prints the size and cost warning and continues without asking #frontend-role
     - Presentation · 1.0h
     - needs BE-10, FE-1 · completes S33
     - Tests
