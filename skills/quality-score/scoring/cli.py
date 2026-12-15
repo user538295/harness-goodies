@@ -64,7 +64,8 @@ def _plan(invocation, environment, skill_dir):
     plan = judge_prompts.plan_slices(project)
     work_dir = environment.make_work_dir()
     signals = gather(rubric, profile.layers, project, environment) if plan.slices else {}
-    prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project, signals=signals) for part in plan.slices}
+    prompts = {part.id: judge_prompts.build_prompt(rubric, profile.layers, part, project, signals=signals, slice_plan=plan)
+               for part in plan.slices}
     workdir.save(work_dir, workdir.RunPlan(project, profile, plan, source, extras), source, prompts)
     slices = [{"id": part.id, "promptFile": workdir.prompt_path(work_dir, part.id), "files": list(part.files)} for part in plan.slices]
     warning = run_info.warn(profile)
