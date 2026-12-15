@@ -6,7 +6,7 @@ import os
 from scoring import judge_prompts, rubric as rubric_module, run_info, workdir
 from scoring.adapters import measuring_adapters
 from scoring.adapters.base import measure_items
-from scoring.aggregate import build_rows, summarize
+from scoring.aggregate import UNSCORED, build_rows, item_facts, summarize
 from scoring.arguments import ArgumentError, parse
 from scoring.detector import detect
 from scoring.errors import JudgmentError, OutputError, ProjectError, RubricError
@@ -95,6 +95,11 @@ def _validate(invocation, environment, skill_dir):
     return _json(report), []
 
 
+def _unscored_note(rows):
+    unscored = sum(1 for row in rows if row.status == UNSCORED)
+    return ["%d item(s) have no valid evidence and are not in the overall score" % unscored] if unscored else []
+
+
 def _notes(shortfalls, skipped):
     notes = ["slice %s: %d assigned file(s) were not read: %s" % (item.sliceId, len(item.unreadFiles), ", ".join(item.unreadFiles))
              for item in shortfalls]
@@ -119,10 +124,11 @@ def _build(invocation, environment, skill_dir):
     files_read = len(assigned.intersection(relative_path(name, run_plan.project_path) for result in results for name in result.filesRead))
     info = RunInfo(environment.now(), profile.name, profile.commit, rubric.version, profile.languages,
                    workdir.layer_names(profile.layers), measured.toolsRan, measured.onlineChecks, files_read, run_info.size_facts(profile),
-                   run_info_facts(evidence))
+                   run_info_facts(evidence), item_facts(rows))
     path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
     overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
-    notes = _notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + list(measured.notes) + note_lines(evidence)
+    notes = (_notes(merged.shortfalls, run_plan.slice_plan.skipped_files) + _unscored_note(rows) + list(measured.notes)
+             + note_lines(evidence))
     return "%s\noverall score: %s\n" % (path, overall), notes
 
 

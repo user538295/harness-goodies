@@ -135,6 +135,18 @@ class FlowTest(CliCase):
         self.assertTrue(all(os.path.isfile(part["promptFile"]) for part in plan["slices"]))
         self.assertEqual(sorted(FILES), sorted(f for part in plan["slices"] for f in part["files"]))
 
+    def test_build_notes_the_items_left_unscored_for_want_of_evidence(self):
+        plan = self.plan()
+        [path] = self.write_results(plan, self.cwd)
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+        document["scores"][0]["evidence"] = []
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(document, handle)
+        code, out, err = self.invoke(["build", "--work-dir", plan["workDir"], path])
+        self.assertEqual(0, code)
+        self.assertIn("quality-score: note: 1 item(s) have no valid evidence and are not in the overall score\n", err)
+
     def test_validate_lists_items_to_rescore(self):
         plan = self.plan()
         [path] = self.write_results(plan, self.cwd)
@@ -160,6 +172,9 @@ class FlowTest(CliCase):
         info = {row[0]: row[1] for row in workbook["Run Info"].iter_rows(min_row=2, values_only=True)}
         self.assertEqual(len(FILES), info["Files read"])
         self.assertEqual("demo", info["Project"])
+        self.assertEqual(0, info["Items unscored"])
+        self.assertGreater(info["Items scored"], 0)
+        self.assertGreater(info["Items not applicable"], 0)  # the layer-gated items of a project without UI, database or API
 
     def test_library_fixture_summary_shows_scored_xOf_y(self):
         plan = self.plan()

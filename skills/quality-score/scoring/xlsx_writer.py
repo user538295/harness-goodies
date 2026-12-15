@@ -57,6 +57,7 @@ class RunInfo:
     filesRead: int
     sizeFacts: Tuple[Tuple[str, int], ...] = ()
     evidenceSources: Tuple[Tuple[str, str], ...] = ()  # (optional evidence source, "ran" or "not run")
+    itemFacts: Tuple[Tuple[str, int], ...] = ()  # (label, count) of the scored, not applicable and unscored rows
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,7 @@ def _write_run_info(sheet, info):
     fields = (("Date", info.date.strftime(DATE_FORMAT)), ("Project", info.project), ("Commit", info.commit or NO_COMMIT),
               ("Rubric version", info.rubricVersion), ("Languages", LIST_SEPARATOR.join(info.languages)),
               ("Layers", LIST_SEPARATOR.join(info.layers)), ("Tools ran", LIST_SEPARATOR.join(info.toolsRan)),
-              ("Online checks", LIST_SEPARATOR.join(info.onlineChecks)), ("Files read", info.filesRead), *info.sizeFacts, *info.evidenceSources)
+              ("Online checks", LIST_SEPARATOR.join(info.onlineChecks)), ("Files read", info.filesRead), *info.itemFacts, *info.sizeFacts, *info.evidenceSources)
     for index, field in enumerate(fields, start=FIRST_DATA_ROW):
         _put(sheet, index, field)
 

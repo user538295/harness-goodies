@@ -69,7 +69,7 @@ Repeat each for at most two rounds; items still rejected are left unscored and f
 python3 "$BASE/quality_score.py" build --work-dir <workDir> <result files...> [--rescore <rescore files...>] [--findings <report file>] [--ocr]
 ```
 
-It writes the workbook to the current folder and prints its path and `overall score: <value>`. Lines on stderr starting with `quality-score: note:` name slices that read fewer files than assigned, files that could not be read and optional evidence sources that failed: pass them on as notes. `--findings` and `--ocr` are explained next; leave `--findings` out when there is no report.
+It writes the workbook to the current folder and prints its path and `overall score: <value>`. Lines on stderr starting with `quality-score: note:` name slices that read fewer files than assigned, files that could not be read, items left unscored for want of valid evidence and optional evidence sources that failed: pass them on as notes. Run Info counts the items scored, not applicable and unscored. `--findings` and `--ocr` are explained next; leave `--findings` out when there is no report.
 
 ### Optional evidence sources
 

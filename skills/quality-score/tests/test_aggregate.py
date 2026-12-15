@@ -1,7 +1,7 @@
 """Row building and aggregation of scores (contract C6)."""
 import unittest
 
-from scoring.aggregate import (MeasuredResult, NOT_APPLICABLE_RATIONALE, build_rows, scored_text, summarize)
+from scoring.aggregate import (MeasuredResult, NOT_APPLICABLE_RATIONALE, build_rows, item_facts, scored_text, summarize)
 from scoring.detector import Layers
 from scoring.rubric import Anchors, Area, Rubric, RubricItem, load, not_applicable_ids
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult, UNSCORED_RATIONALE
@@ -39,6 +39,12 @@ class AggregateTest(unittest.TestCase):
         area = summarize(rb, rows).areas[0]
         self.assertEqual(4.0, area.average)
         self.assertEqual((2, 3), (area.scored, area.total))
+
+    def test_item_facts_count_scored_not_applicable_and_unscored_rows(self):
+        """The overall score leaves not-applicable and unscored items out, so a reader needs their number to judge how much it rests on."""
+        rb = rubric(item("a-1", "a"), item("a-2", "a"), item("a-3", "a"), item("a-4", "a"))
+        rows = rows_of(rb, [judged("a-1", 5), judged("a-2", 3)], not_applicable={"a-3"})
+        self.assertEqual((("Items scored", 2), ("Items not applicable", 1), ("Items unscored", 1)), item_facts(rows))
 
     def test_overall_is_mean_of_area_averages(self):
         rb = rubric(item("a-1", "a"), item("a-2", "a"), item("a-3", "a"), item("a-4", "a"), item("b-1", "b"), item("c-1", "c"))

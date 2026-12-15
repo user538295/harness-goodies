@@ -100,5 +100,17 @@ def summarize(rubric: Rubric, rows: Iterable[ScoreRow]) -> Summary:
     return Summary(tuple(areas), overall, sum(a.scored for a in areas), sum(a.total for a in areas))
 
 
+SCORED_FACT, NOT_APPLICABLE_FACT, UNSCORED_FACT = "Items scored", "Items not applicable", "Items unscored"
+
+
+def item_facts(rows: Iterable[ScoreRow]) -> Tuple[Tuple[str, int], ...]:
+    """How many rows are scored, not applicable and unscored, as the (label, value) rows Run Info lists: the overall score leaves the last two
+    out, so they say how much of the rubric it rests on."""
+    counts = {SCORED: 0, NOT_APPLICABLE: 0, UNSCORED: 0}
+    for row in rows:
+        counts[row.status] += 1
+    return (SCORED_FACT, counts[SCORED]), (NOT_APPLICABLE_FACT, counts[NOT_APPLICABLE]), (UNSCORED_FACT, counts[UNSCORED])
+
+
 def scored_text(summary: Summary) -> str:
     return "scored %d of %d" % (summary.scoredItems, summary.totalItems)
