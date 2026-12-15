@@ -334,7 +334,7 @@ flowchart LR
     - needs BE-14, FE-1 · completes S12
     - Tests
         - #unit_test — `test_skill_doc_optional_sources_never_stop_the_run` — the text says a failed or absent source adds a note and never stops the run
-- [ ] **T-5** — Optional evidence sources #tester-role
+- [x] **T-5** — Optional evidence sources #tester-role
     - — · 3.0h
     - needs BE-14, FE-4 · completes S9, S10, S11, S12
     - Tests
