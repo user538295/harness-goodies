@@ -451,7 +451,7 @@ flowchart LR
     - needs FE-1 · completes S34
     - Tests
         - #unit_test — `test_skill_doc_serial_fallback_without_subagents` — the text says every slice is still judged, one after another
-- [ ] **BE-23** — Register the skill as repo-only in the "not in ~/.claude" note of [sync-manifest.txt](../../../sync-manifest.txt) #backend-role
+- [x] **BE-23** — Register the skill as repo-only in the "not in ~/.claude" note of [sync-manifest.txt](../../../sync-manifest.txt) #backend-role
     - Frameworks & Drivers · 1.0h
     - needs BE-7 · completes (documentation checklist: sync-manifest.txt)
     - Tests
