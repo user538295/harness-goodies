@@ -22,6 +22,7 @@ WILDCARD = "*"
 RAN, NOT_RUN = "ran", "not run"
 SOURCE_LABELS = {CLEAN_CODE_REVIEW: "clean-code-review", OPEN_CODE_REVIEW: "open-code-review"}
 MAX_EVIDENCE_PER_ITEM = 10
+EVIDENCE_SEPARATOR = "; "  # between the references and citations of an Evidence cell
 UNRANKED = 0
 SEVERITY_RANK = {"critical": 4, "major": 3, "high": 3, "moderate": 2, "medium": 2, "minor": 1, "low": 1}
 FINDING_LINE = re.compile(r"^\[(?P<rule>[A-Za-z]+-\d+)\] · (?P<severity>\S+) · (?P<name>.+?) \| (?P<location>.+?) \| (?P<action>.*)$")
@@ -207,6 +208,48 @@ def _citation(record):
     return "%s:%s (%s %s: %s)" % (record.file, lines, SOURCE_LABELS[record.source], record.sourceRuleId, record.text)
 
 
+class CitedFinding(NamedTuple):
+    """A review finding read back out of an Evidence cell: the parts `_citation` joined."""
+    loc: str
+    source: str  # the label of the source (SOURCE_LABELS), not its id
+    rule: str
+    text: str
+
+
+_SOURCE_LABELS_PATTERN = "|".join(re.escape(label) for label in SOURCE_LABELS.values())
+_LINES = r":\d+(?:-\d+)?"
+# Any path (parentheses, semicolons and spaces included) up to its line numbers; a path never holds line numbers that end an entry (`:3; ` or `:3` at the end).
+_LOCATION = r"(?:(?!%s(?:%s|$))[^\n])+?%s" % (_LINES, re.escape(EVIDENCE_SEPARATOR), _LINES)
+# What a "; " may be followed by to start the next entry: a plain `file:line` or the opening of a finding. A "; " inside a finding's message
+# is no boundary: a finding only ends at a ")" that is followed by the end of the cell or by such a start.
+_NEXT_ENTRY = r"(?=%s(?:;|$| \((?:%s) \S+: ))" % (_LOCATION, _SOURCE_LABELS_PATTERN)
+_FINDING = re.compile(r"(?P<loc>%s) \((?P<source>%s) (?P<rule>\S+): (?P<text>.*?)\)(?=$|%s%s)"
+                      % (_LOCATION, _SOURCE_LABELS_PATTERN, re.escape(EVIDENCE_SEPARATOR), _NEXT_ENTRY), re.DOTALL)
+_PLAIN = re.compile(r"%s(?=$|%s)" % (_LOCATION, re.escape(EVIDENCE_SEPARATOR)))
+
+
+def parse_evidence(evidence: str) -> Tuple[List[str], List[CitedFinding]]:
+    """The plain `file:line` references and the review findings of an Evidence cell, each in cell order: the inverse of what `attach` writes."""
+    plain: List[str] = []
+    findings: List[CitedFinding] = []
+    position = 0
+    while position < len(evidence):
+        finding = _FINDING.match(evidence, position)
+        if finding:
+            findings.append(CitedFinding(*finding.group("loc", "source", "rule", "text")))
+            end = finding.end()
+        else:
+            reference = _PLAIN.match(evidence, position)
+            if reference:
+                end = reference.end()
+            else:  # a piece that is neither: kept whole as a plain reference
+                separator_at = evidence.find(EVIDENCE_SEPARATOR, position)
+                end = len(evidence) if separator_at < 0 else separator_at
+            plain.append(evidence[position:end])
+        position = end + len(EVIDENCE_SEPARATOR) if evidence.startswith(EVIDENCE_SEPARATOR, end) else len(evidence)
+    return plain, findings
+
+
 def attach(rows: Iterable, records: Iterable[EvidenceRecord]):
     """The rows with the evidence of their mapped records appended to the Evidence cell, most severe first and at most
     MAX_EVIDENCE_PER_ITEM per item. Only a scored row takes evidence: an unscored or not-applicable row stays as it is."""
@@ -219,6 +262,6 @@ def attach(rows: Iterable, records: Iterable[EvidenceRecord]):
         if row.status != SCORED or not mapped:
             result.append(row)
             continue
-        cited = "; ".join(_citation(record) for record in mapped)
-        result.append(replace(row, evidence="%s; %s" % (row.evidence, cited) if row.evidence else cited))
+        cited = EVIDENCE_SEPARATOR.join(_citation(record) for record in mapped)
+        result.append(replace(row, evidence=row.evidence + EVIDENCE_SEPARATOR + cited if row.evidence else cited))
     return tuple(result)

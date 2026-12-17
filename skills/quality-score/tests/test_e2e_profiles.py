@@ -17,7 +17,7 @@ from scoring.judge_prompts import judged_items
 from scoring.rubric import load as load_rubric
 from scoring.workdir import load as load_plan
 from tests.support import RUBRIC_PATH, make_files
-from tests.test_cli import ENTRY, tree_hash
+from tests.test_cli import ENTRY, build_outputs, tree_hash
 
 LIBRARY = {"README.md": "# mylib\n", "pyproject.toml": "[project]\nname = 'mylib'\n", "mylib/__init__.py": "",
            "mylib/core.py": "def add(a, b):\n    return a + b\n", "mylib/text.py": "def shout(s):\n    return s.upper()\n",
@@ -100,8 +100,8 @@ class ProfileCase(unittest.TestCase):
         self.assertEqual([[]], [entry["rescore"] for entry in json.loads(out)])
         code, out, err = run_entry(["build", "--work-dir", plan["workDir"]] + results, self.project)
         self.assertEqual((0, ""), (code, err))
-        path, score_line = out.splitlines()
-        self.assertEqual(self.before, tree_hash(self.project, skip=(path,)))
+        path, score_line, report = build_outputs(out)
+        self.assertEqual(self.before, tree_hash(self.project, skip=(path, report)))
         return load_workbook(path, data_only=True), plan, score_line
 
     def rubric(self):

@@ -18,6 +18,14 @@ SKIPPED_FOLDERS = frozenset({
 GENERATED_NAMES = frozenset({"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "go.sum", "package.resolved", "packages.lock.json",
                              "gradle.lockfile"})
 GENERATED_SUFFIXES = (".lock", ".min.js", ".min.css", ".js.map", ".css.map")
+# The HTML report a run writes beside its workbook (`quality-score-<project>-<date>.html`, see `html_report`): a run inside the project leaves it
+# there, and the next run must neither judge it as the project's page nor take the project for a UI project because of it. Like the workbook,
+# which is binary and so never read, it is passed over without a note.
+# Only a file this tool wrote counts: its name is `quality-score-<project>-<date>[-HHMMSS][-N].html` and the page carries REPORT_MARKER near the top
+# (the template emits it), so a user's own `quality-score-*.html` is still read.
+REPORT_NAME = re.compile(r"^quality-score-.+-\d{4}-\d{2}-\d{2}(?:-\d{6})?(?:-\d+)?\.html$", re.IGNORECASE)
+REPORT_MARKER = b'<meta name="generator" content="quality-score">'
+REPORT_MARKER_SCAN_BYTES = 1024
 LANGUAGES = {
     ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
     ".ts": "TypeScript", ".tsx": "TypeScript", ".mts": "TypeScript", ".cts": "TypeScript", ".java": "Java", ".kt": "Kotlin",
@@ -112,18 +120,32 @@ def is_generated(name):
     return lowered in GENERATED_NAMES or lowered.endswith(GENERATED_SUFFIXES)
 
 
+def is_own_report(path):
+    """Whether the file at `path` is the HTML report of an earlier run: a regular file (never a link, pipe or device, which are not opened)
+    named like one (see REPORT_NAME) and carrying REPORT_MARKER."""
+    if not REPORT_NAME.match(os.path.basename(path)) or not _is_regular_file(path):
+        return False
+    try:
+        with open(path, "rb") as handle:
+            return REPORT_MARKER in handle.read(REPORT_MARKER_SCAN_BYTES)
+    except OSError:
+        return False
+
+
 def walk_text_files(root, skipped=None, generated=None, skipped_folders=None):
-    """Yields (folder, name, (lines, characters)) of every readable text file under `root`, skipping SKIPPED_FOLDERS, links and generated
-    files (is_generated). The order is deterministic whatever the file system returns: folder by folder (a folder before its subfolders,
-    folders compared part by part), names sorted inside a folder. When `skipped` is a list, the paths (relative to `root`, '/'-separated)
-    of files and folders that exist but could not be read are appended to it, in the same order; `generated` collects the generated
-    files the same way and `skipped_folders` the SKIPPED_FOLDERS found (the outermost of nested ones)."""
+    """Yields (folder, name, (lines, characters)) of every readable text file under `root`, skipping SKIPPED_FOLDERS, links, generated
+    files (is_generated) and the reports of earlier runs (is_own_report). The order is deterministic whatever the file system returns: folder
+    by folder (a folder before its subfolders, folders compared part by part), names sorted inside a folder. When `skipped` is a list, the
+    paths (relative to `root`, '/'-separated) of files and folders that exist but could not be read are appended to it, in the same order;
+    `generated` collects the generated files the same way and `skipped_folders` the SKIPPED_FOLDERS found (the outermost of nested ones)."""
     found, unreadable, left_out, left_folders = [], [], [], []
     for folder, subfolders, names in os.walk(root, onerror=lambda error: unreadable.append(error.filename)):
         left_folders.extend(os.path.join(folder, name) for name in subfolders if _skipped_folder(folder, name))
         subfolders[:] = [name for name in subfolders if _walkable(folder, name)]
         for name in names:
             path = os.path.join(folder, name)
+            if is_own_report(path):
+                continue
             if is_generated(name):
                 if _is_regular_file(path):
                     left_out.append(path)

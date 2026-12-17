@@ -16,7 +16,7 @@ from scoring.judge_prompts import judged_items
 from scoring.rubric import ALWAYS, JUDGED, SCORE_BANDS, TEST_AREAS, load as load_rubric
 from scoring.workdir import load as load_plan
 from tests.support import RUBRIC_PATH, SKILL_DIR, make_files
-from tests.test_cli import tree_hash
+from tests.test_cli import build_outputs, tree_hash
 from tests.test_e2e_core_areas import SCORES_ID, SCORES_SCORE, SCORES_STATUS, SCORED
 from tests.test_e2e_profiles import run_entry
 
@@ -189,8 +189,8 @@ class FixturesThroughPipelineTest(unittest.TestCase):
         self.assertEqual([[]], [entry["rescore"] for entry in json.loads(out)])
         code, out, err = run_entry(["build", "--work-dir", plan["workDir"]] + results, copy_path)
         self.assertEqual(0, code, err)
-        path = out.splitlines()[0]
-        self.assertEqual(before, tree_hash(copy_path, skip=(path,)))
+        path, _, report = build_outputs(out)
+        self.assertEqual(before, tree_hash(copy_path, skip=(path, report)))
         workbook = load_workbook(path, data_only=True)
         rows = {row[SCORES_ID]: (row[SCORES_STATUS], row[SCORES_SCORE]) for row in workbook["Scores"].iter_rows(min_row=2, values_only=True)}
         return rows, plan, load_plan(plan["workDir"]).profile.layers

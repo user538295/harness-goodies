@@ -6,7 +6,7 @@ prompt, or when a new model version lands, and compare against the baselines bel
 through the pipeline with canned judge output) are covered by `tests/test_calibration.py`.
 
 **Never "fix" these files.** The weaknesses are planted. The project folders are copied by the tests; a calibration run on them
-writes its workbook into the current folder, so run it from a scratch copy (`cp -R benchmark/library /tmp/library`), never inside
+writes its workbook and HTML report into the current folder, so run it from a scratch copy (`cp -R benchmark/library /tmp/library`), never inside
 this folder.
 
 ## Contents
@@ -55,7 +55,7 @@ independent runs per project and round. Each project has 68 judged items (53 sco
 judged items on which the two runs differ by more than the tolerance of 1 (or one says not applicable and the other scores it).
 
 | Date | Model | Effort | Catalogue | Cases in band | Runs agreeing within tolerance |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | 2026-12-15 | claude-sonnet-5-5 | medium | 23 cases, round 11 | 23 of 23 in both runs | human-clean 68 of 68, no-tests 67 of 68, library 67 of 68 |
 | 2026-12-15 | claude-sonnet-5-5 | medium | 23 cases, round 12 | 23 of 23 in both runs | human-clean 67 of 68, no-tests 68 of 68, library 66 of 68 |
 

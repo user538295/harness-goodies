@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 from scoring.rubric import TEST_AREAS, load as load_rubric
 from tests import test_rubric_extras, test_rubric_extras_8_12
 from tests.support import RUBRIC_PATH, make_files
-from tests.test_cli import tree_hash
+from tests.test_cli import report_beside, tree_hash
 from tests.test_e2e_core_areas import write_results
 from tests.test_e2e_profiles import ALWAYS, OVERALL_LABEL, SCORED_TEXT, SUMMARY_AREA, SUMMARY_SCORED, SUMMARY_TOTAL, run_entry
 
@@ -57,7 +57,7 @@ class RubricRunCase(unittest.TestCase):
         code, out, err = run_entry(["build", "--work-dir", plan["workDir"]] + results, self.project)
         self.assertEqual(0, code, err)
         self.workbooks.append(out.splitlines()[0])
-        self.assertEqual(self.before, tree_hash(self.project, skip=tuple(self.workbooks)))  # the workbook is the only thing added
+        self.assertEqual(self.before, tree_hash(self.project, skip=tuple(self.workbooks) + tuple(report_beside(path) for path in self.workbooks)))  # the workbooks and their reports are the only things added
         return load_workbook(self.workbooks[-1], data_only=True)
 
     def sheet_rows(self, workbook, name):

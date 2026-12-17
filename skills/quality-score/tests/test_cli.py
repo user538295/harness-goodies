@@ -7,18 +7,35 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from openpyxl import load_workbook
 
-from scoring import rubric as rubric_module
+from scoring import html_report, rubric as rubric_module
 from scoring.arguments import CURRENT_FOLDER, ArgumentError, parse
 from scoring.cli import run
 from scoring.environment import Environment
+from scoring.errors import OutputError
 from tests.support import SKILL_DIR, make_files
 
 ENTRY = os.path.join(SKILL_DIR, "quality_score.py")
 FILES = {"app/main.py": "def main():\n    return 1\n", "app/util.py": "X = 1\n", "tests/test_main.py": "import app\n"}
 BLOCK_OPENPYXL = "import runpy, sys; sys.modules['openpyxl'] = None; sys.argv = ['quality_score.py', 'detect']; runpy.run_path(%r, run_name='__main__')"
+
+
+REPORT_PREFIX = "report: "
+
+
+def build_outputs(out):
+    """(workbook path, score line, report path) of the three lines `build` prints."""
+    workbook, score, report = out.splitlines()
+    assert report.startswith(REPORT_PREFIX), report
+    return workbook, score, report[len(REPORT_PREFIX):]
+
+
+def report_beside(workbook):
+    """The path of the HTML report `build` writes beside the workbook."""
+    return os.path.splitext(workbook)[0] + ".html"
 
 
 def tree_hash(root, skip=()):
@@ -206,6 +223,37 @@ class FlowTest(CliCase):
         self.assertIn("quality-score: note: cannot use result file %s: judge result: not valid JSON\n" % bad, err)
         self.assertTrue(out.startswith(self.cwd))
 
+    def test_an_unwritable_report_is_a_note_and_the_workbook_stays(self):
+        plan = self.plan()
+        results = self.write_results(plan, self.cwd)
+        with mock.patch.object(html_report, "write", side_effect=OutputError("cannot write the HTML report beside w.xlsx: disk full")):
+            code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + results)
+        self.assertEqual(0, code)
+        path, score = out.splitlines()
+        self.assertTrue(os.path.exists(path))
+        self.assertEqual("overall score: 4.0", score)
+        self.assertIn("quality-score: note: cannot write the HTML report beside w.xlsx: disk full\n", err)
+
+    def test_a_report_that_cannot_be_built_is_a_note_and_the_workbook_stays(self):
+        for broken in ("a lone surrogate \ud800 in a rationale", "a bad row"):
+            with self.subTest(broken):
+                plan = self.plan()
+                results = self.write_results(plan, self.cwd)
+                with open(results[0], encoding="utf-8") as handle:
+                    document = json.load(handle)
+                document["scores"][0]["rationale"] = broken
+                with open(results[0], "w", encoding="utf-8") as handle:
+                    json.dump(document, handle)
+                patched = mock.patch.object(html_report, "report_payload", side_effect=KeyError("zz-99")) if broken == "a bad row" else mock.MagicMock()
+                with patched:
+                    code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + results)
+                self.assertEqual(0, code, err)
+                path, score = out.splitlines()
+                self.assertTrue(os.path.exists(path))
+                self.assertEqual("overall score: 4.0", score)
+                self.assertRegex(err, r"quality-score: note: cannot build the HTML report: (KeyError|UnicodeEncodeError): .+ \(at \S+\.py:\d+\)$")
+                self.assertFalse(os.path.exists(os.path.splitext(path)[0] + ".html"))
+
     def test_validate_lists_items_to_rescore(self):
         plan = self.plan()
         [path] = self.write_results(plan, self.cwd)
@@ -219,14 +267,17 @@ class FlowTest(CliCase):
         [report] = json.loads(out)
         self.assertEqual([document["scores"][0]["itemId"]], [item["itemId"] for item in report["rescore"]])
 
-    def test_run_writes_workbook_to_current_folder_and_prints_path_and_score(self):
+    def test_run_writes_workbook_and_report_to_current_folder_and_prints_both_paths_and_score(self):
         plan = self.plan()
         results = self.write_results(plan, self.cwd)
         code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + results)
         self.assertEqual((0, ""), (code, err))
-        path, score = out.splitlines()
+        path, score, report = build_outputs(out)
         self.assertEqual(self.cwd, os.path.dirname(path))
         self.assertEqual("overall score: 4.0", score)
+        self.assertEqual(os.path.splitext(path)[0] + ".html", report)
+        with open(report, encoding="utf-8") as handle:
+            self.assertIn('["Project", "demo"]', handle.read())
         workbook = load_workbook(path)
         info = {row[0]: row[1] for row in workbook["Run Info"].iter_rows(min_row=2, values_only=True)}
         self.assertEqual(len(FILES), info["Files read"])
@@ -295,11 +346,12 @@ class FlowTest(CliCase):
             results = self.write_results(plan, self.cwd)
             code, out, err = self.invoke(["build", "--work-dir", plan["workDir"]] + results, cwd)
             self.assertEqual((0, ''), (code, err))
-            workbook = out.splitlines()[0]
+            workbook, _, report = build_outputs(out)
             self.assertEqual(cwd, os.path.dirname(workbook))
-            self.assertEqual(before, tree_hash(self.project, skip=(workbook,)))
+            self.assertEqual(before, tree_hash(self.project, skip=(workbook, report)))
             if cwd != self.cwd:
                 os.remove(workbook)
+                os.remove(report)
 
 
 class ErrorTest(CliCase):

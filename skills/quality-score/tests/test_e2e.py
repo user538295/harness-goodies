@@ -84,11 +84,12 @@ class PipelineTest(PipelineCase):
     def test_pipeline_run_writes_workbook_and_leaves_project_unchanged(self):
         path, out, err, plan = self.pipeline()
         self.assertEqual("", err)
-        self.assertEqual([path, SCORE_LINE], out.splitlines())
+        report = os.path.splitext(path)[0] + ".html"
+        self.assertEqual([path, SCORE_LINE, "report: " + report], out.splitlines())
         self.assertEqual(self.project, os.path.dirname(path))
         self.assertTrue(os.path.basename(path).startswith(WORKBOOK_PREFIX))
-        self.assertEqual(self.before, tree_hash(self.project, skip=(path,)))
-        self.assertEqual(sorted(FIXTURE_TOP | {os.path.basename(path)}), sorted(os.listdir(self.project)))
+        self.assertEqual(self.before, tree_hash(self.project, skip=(path, report)))
+        self.assertEqual(sorted(FIXTURE_TOP | {os.path.basename(path), os.path.basename(report)}), sorted(os.listdir(self.project)))
         self.assertFalse(os.path.realpath(plan["workDir"]).startswith(self.project + os.sep))
         info = {row[0]: row[1] for row in load_workbook(path, data_only=True)["Run Info"].iter_rows(min_row=2, values_only=True)}
         self.assertEqual(self.file_count, info["Files read"])

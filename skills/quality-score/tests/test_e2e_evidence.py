@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from scoring.evidence import OCR_COMMAND
 from scoring.xlsx_writer import SCORES_HEADER
 from tests.support import make_files
-from tests.test_cli import ENTRY, tree_hash
+from tests.test_cli import ENTRY, report_beside, tree_hash
 from tests.test_e2e import SCORE_LINE, PipelineCase, write_canned_results
 
 EVIDENCE_COLUMN = SCORES_HEADER.index("Evidence")
@@ -97,7 +97,7 @@ class EvidenceSourcesTest(PipelineCase):
     def test_sources_never_change_the_project_files(self):
         self.install_ocr_stub(STUB_OUTPUT)
         workbook = self.build("--findings", self.report, "--ocr")[2].splitlines()[0]
-        self.assertEqual(self.before, tree_hash(self.project, skip=(workbook,)))
+        self.assertEqual(self.before, tree_hash(self.project, skip=(workbook, report_beside(workbook))))
 
 
 if __name__ == "__main__":

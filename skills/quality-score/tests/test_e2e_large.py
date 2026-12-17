@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 
 from scoring import run_info
 from tests.support import make_files
-from tests.test_cli import ENTRY, tree_hash
+from tests.test_cli import ENTRY, report_beside, tree_hash
 from tests.test_e2e_profiles import run_entry, write_canned_results
 
 FOLDERS = 20
@@ -56,7 +56,7 @@ class LargeTreeTest(unittest.TestCase):
         info = {row[0]: row[1] for row in load_workbook(path, data_only=True)["Run Info"].iter_rows(min_row=2, values_only=True)}
         self.assertEqual(count, info["Files read"])
         self.assertEqual(count, info["Project files"])
-        self.assertEqual(self.before, tree_hash(self.large, skip=(path,)))
+        self.assertEqual(self.before, tree_hash(self.large, skip=(path, report_beside(path))))
 
     def test_large_tree_plan_never_waits_for_input(self):
         """stdin is an open pipe nobody writes to or closes: a prompt would hang until the timeout instead of finishing."""

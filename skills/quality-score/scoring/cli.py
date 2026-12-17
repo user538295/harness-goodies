@@ -2,8 +2,9 @@
 lines on stderr and an exit code (0 ok, 1 runtime error, 2 bad arguments)."""
 import json
 import os
+import traceback
 
-from scoring import judge_prompts, rubric as rubric_module, run_info, workdir
+from scoring import html_report, judge_prompts, rubric as rubric_module, run_info, workdir
 from scoring.adapters import measuring_adapters
 from scoring.adapters.base import measure_items
 from scoring.aggregate import UNSCORED, build_rows, item_facts, summarize
@@ -11,6 +12,7 @@ from scoring.arguments import ArgumentError, parse
 from scoring.detector import detect
 from scoring.errors import OutputError, ProjectError, RubricError
 from scoring.evidence import EvidenceIngester, attach, never_run, note_lines, run_info_facts
+from scoring.presentation import RunInfo, WorkbookInput
 from scoring.results import read_results, validation_report
 from scoring.rubric import not_applicable_ids
 from scoring.signals import gather
@@ -23,6 +25,7 @@ ERROR_PREFIX = "quality-score: "
 OPENPYXL_MISSING = "openpyxl is required: pip install openpyxl"
 RUBRIC_FILE = "rubric.json"
 NO_SCORE = "none"
+REPORT_LINE = "report: %s\n"
 
 
 def _line(message):
@@ -95,8 +98,36 @@ def _notes(shortfalls, skipped, generated=()):
     return notes
 
 
+def _collect_notes(problems, merged, run_plan, rows, measured, evidence, report_notes):
+    """Every note of a build, in the order the run reports them."""
+    return (["cannot use result file %s: %s" % (problem.file, problem.error) for problem in problems]
+            + _notes(merged.shortfalls, run_plan.slice_plan.skipped_files, run_plan.slice_plan.generated_files)
+            + _unscored_note(rows) + list(measured.notes) + note_lines(evidence) + report_notes)
+
+
+def _origin(error):
+    """`file:line` of the innermost frame of the traceback of `error`."""
+    frame = traceback.extract_tb(error.__traceback__)[-1]
+    return "%s:%d" % (os.path.basename(frame.filename), frame.lineno)
+
+
+def _write_report(workbook_input, workbook_path):
+    """(path of the HTML report beside the workbook, notes): a report that cannot be built or written is a note, never a lost workbook."""
+    try:
+        return html_report.write(workbook_input, workbook_path), []
+    except OutputError as error:
+        return None, [str(error)]
+    except Exception as error:  # the workbook is already written: whatever the report hits (a bad row, text that cannot be encoded) must not lose it
+        return None, ["cannot build the HTML report: %s: %s (at %s)" % (type(error).__name__, error, _origin(error))]
+
+
+def _result_text(path, summary, report):
+    overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
+    return "%s\noverall score: %s\n%s" % (path, overall, REPORT_LINE % report if report else "")
+
+
 def _build(invocation, environment, skill_dir):
-    from scoring.xlsx_writer import RunInfo, WorkbookInput, write
+    from scoring.xlsx_writer import write
     run_plan = workdir.load(invocation.work_dir)
     rubric = _run_rubric(run_plan.rubric_path, run_plan.extras)
     results, problems = read_results(invocation.results + invocation.rescores, [part.id for part in run_plan.slice_plan.slices])
@@ -114,11 +145,11 @@ def _build(invocation, environment, skill_dir):
                    run_info.size_facts(profile) + run_info.left_out_facts(run_plan.slice_plan)
                    + run_info.extras_facts(run_plan.extras),
                    run_info_facts(evidence), item_facts(rows))
-    path = write(WorkbookInput(rows, summary, info, rubric), environment.get_cwd(), environment.now)
-    overall = NO_SCORE if summary.overall is None else "%.1f" % summary.overall
-    notes = (["cannot use result file %s: %s" % (problem.file, problem.error) for problem in problems]
-             + _notes(merged.shortfalls, run_plan.slice_plan.skipped_files, run_plan.slice_plan.generated_files) + _unscored_note(rows) + list(measured.notes) + note_lines(evidence))
-    return "%s\noverall score: %s\n" % (path, overall), notes
+    workbook_input = WorkbookInput(rows, summary, info, rubric)
+    path = write(workbook_input, environment.get_cwd(), environment.now)
+    report, report_notes = _write_report(workbook_input, path)
+    notes = _collect_notes(problems, merged, run_plan, rows, measured, evidence, report_notes)
+    return _result_text(path, summary, report), notes
 
 
 COMMANDS = {"detect": _detect, "plan": _plan, "validate": _validate, "build": _build}

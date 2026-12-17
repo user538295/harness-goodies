@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from scoring.adapters import complexity, cycles
 from scoring.adapters.duplication import DuplicationAdapter
 from scoring.adapters.git_history import GitHistoryAdapter
-from scoring.detector import detect, is_generated
+from scoring.detector import REPORT_MARKER, detect, is_generated, is_own_report
 from scoring.environment import Environment, ProcessResult
 from scoring.judge_prompts import plan_slices
 from tests.support import make_files
@@ -28,6 +28,42 @@ class GeneratedNameTests(CliCase):
             self.assertTrue(is_generated(name), name)
         for name in ("locks.py", "unlock.md", "lock.py", "minimal.js", "main.map.py", "package.json", "sum.go", "readme.md"):
             self.assertFalse(is_generated(name), name)
+
+    def report_page(self, body="<p>x</p>"):
+        return "<!doctype html><html><head>\n<meta charset=\"utf-8\">\n%s\n</head><body>%s</body></html>" % (REPORT_MARKER.decode(), body)
+
+    def test_the_html_report_of_an_earlier_run_is_recognised_and_look_alikes_are_not(self):
+        """A run inside the project leaves its report there; the next run must not judge it as the project's own page."""
+        page = self.report_page()
+        for name in ("quality-score-demo-2026-12-15.html", "quality-score-demo-2026-12-15-140507-2.html", "Quality-Score-Demo-2026-12-15.HTML",
+                     "quality-score-demo-2026-12-15-2.html"):
+            make_files(self.project, {name: page})
+            self.assertTrue(is_own_report(os.path.join(self.project, name)), name)
+        for name in ("quality-score.html", "quality-score-.html", "my-quality-score-demo-2026-12-15.html", "quality-score-demo.md",
+                     "quality-score-demo-2026-12-15.xlsx", "quality-scores.html", "quality-score-notes.html", "quality-score-demo-2026-12.html"):
+            make_files(self.project, {name: page})
+            self.assertFalse(is_own_report(os.path.join(self.project, name)), name)
+
+    def test_a_user_file_named_like_a_report_but_without_the_marker_is_not_a_report(self):
+        make_files(self.project, {"quality-score-demo-2026-12-15.html": "<html><body><h1>My own page</h1></body></html>"})
+        self.assertFalse(is_own_report(os.path.join(self.project, "quality-score-demo-2026-12-15.html")))
+
+    def test_a_missing_file_is_not_a_report(self):
+        self.assertFalse(is_own_report(os.path.join(self.project, "quality-score-demo-2026-12-15.html")))
+
+    def test_a_user_file_named_like_a_report_is_planned_and_a_real_report_is_not(self):
+        make_files(self.project, {"quality-score-mine-2026-12-15.html": "<html><body>mine</body></html>",
+                                  "quality-score-demo-2026-12-15.html": self.report_page(), "app.py": "x = 1\n"})
+        plan = plan_slices(self.project)
+        self.assertIn("quality-score-mine-2026-12-15.html", plan.assigned_files)
+        self.assertNotIn("quality-score-demo-2026-12-15.html", plan.assigned_files)
+
+    def test_a_report_in_the_project_is_in_no_slice_unlisted_and_does_not_make_the_project_a_ui_project(self):
+        make_files(self.project, {"quality-score-demo-2026-12-15.html": self.report_page("<p>x</p>" * 3000)})
+        plan = plan_slices(self.project)
+        self.assertEqual((), plan.generated_files)
+        self.assertNotIn("quality-score-demo-2026-12-15.html", plan.assigned_files)
+        self.assertFalse(detect(self.project, Environment(run=lambda argv, cwd: ProcessResult(128, "", ""))).layers.ui)
 
 
 class PlanTests(CliCase):

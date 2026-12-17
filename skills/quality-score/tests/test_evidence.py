@@ -11,9 +11,11 @@ from scoring import rubric as rubric_module
 from scoring.aggregate import build_rows, summarize
 from scoring.environment import NOT_STARTED_CODE, ProcessResult
 from scoring.evidence import (CLEAN_CODE_REVIEW, MAX_EVIDENCE_PER_ITEM, NOT_RUN, OCR_COMMAND, OPEN_CODE_REVIEW, RAN, EvidenceIngester,
-                              IngestResult, attach, item_for, note_lines, parse_finding_line, run_info_facts)
+                              CitedFinding, IngestResult, EvidenceRecord, _citation, attach, item_for, note_lines, parse_evidence, parse_finding_line,
+                              run_info_facts)
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult
-from scoring.xlsx_writer import RunInfo, WorkbookInput, write
+from scoring.presentation import RunInfo, WorkbookInput
+from scoring.xlsx_writer import write
 from tests.support import RUBRIC_PATH, make_files
 
 RULES = rubric_module.load(RUBRIC_PATH).evidence_rules
@@ -86,6 +88,51 @@ class ParseTest(unittest.TestCase):
         for group, count in (("clarity", 18), ("smells", 27), ("solid", 15), ("arch", 18), ("tests", 13), ("safety", 32), ("ddd", 9)):
             for number in range(1, count + 1):
                 self.assertIsNotNone(item_for(RULES, CLEAN_CODE_REVIEW, "%s-%02d" % (group, number)))
+
+
+MESSAGE_WITH_SEMICOLON = "Split `Booking`; use a discriminated union (see also: arch-10)"
+
+
+class ParseEvidenceTest(unittest.TestCase):
+    def test_plain_references_stay_plain(self):
+        self.assertEqual((["a.py:1", "dir/b.py:20-25"], []), parse_evidence("a.py:1; dir/b.py:20-25"))
+
+    def test_an_empty_cell_has_no_references_and_no_findings(self):
+        self.assertEqual(([], []), parse_evidence(""))
+
+    def test_a_finding_with_a_semicolon_in_its_message_stays_one_finding(self):
+        cell = "a.py:1; src/x.py:7 (clean-code-review smells-04: Code Duplication: %s); b.py:2" % MESSAGE_WITH_SEMICOLON
+        self.assertEqual((["a.py:1", "b.py:2"], [CitedFinding("src/x.py:7", "clean-code-review", "smells-04", "Code Duplication: " + MESSAGE_WITH_SEMICOLON)]),
+                         parse_evidence(cell))
+
+    def test_a_message_that_contains_a_reference_shaped_part_stays_one_finding(self):
+        message = "Duplicated in a.py:3; keep one"
+        cell = "src/x.py:7 (open-code-review R1: see; a.py:3; %s); b.py:2" % message
+        self.assertEqual((["b.py:2"], [CitedFinding("src/x.py:7", "open-code-review", "R1", "see; a.py:3; " + message)]), parse_evidence(cell))
+
+    def test_a_finding_with_a_line_range_keeps_its_source(self):
+        self.assertEqual((["t.py:4"], [CitedFinding("s.py:3-9", "open-code-review", "R12", "Unused variable x")]),
+                         parse_evidence("s.py:3-9 (open-code-review R12: Unused variable x); t.py:4"))
+
+    def test_a_file_name_with_a_space_is_one_reference(self):
+        self.assertEqual((["my file.py:3", "b.py:4"], []), parse_evidence("my file.py:3; b.py:4"))
+
+    def test_what_attach_writes_parses_back_to_the_cited_records(self):
+        """The parser reads the format `_citation` writes: if one changes without the other, this fails."""
+        records = [EvidenceRecord(CLEAN_CODE_REVIEW, "smells-04", "solid-01", "major", "src/a.py", 7, None, "Duplication: " + MESSAGE_WITH_SEMICOLON),
+                   EvidenceRecord(OPEN_CODE_REVIEW, "R12", "solid-01", "low", "src/b.py", 3, 9, "Unused; a.py:3; x")]
+        cell = "x.py:1; " + "; ".join(_citation(record) for record in records)
+        self.assertEqual((["x.py:1"], [CitedFinding("src/a.py:7", "clean-code-review", "smells-04", records[0].text),
+                                       CitedFinding("src/b.py:3-9", "open-code-review", "R12", records[1].text)]), parse_evidence(cell))
+
+    def test_awkward_paths_and_messages_round_trip(self):
+        for path in ("app/(auth)/page.tsx", "src/a;b.py", "my dir/(x); y.py", "a (b) c.py"):
+            for text in ("plain", "Title: with (parens) and; semicolons", "ends with paren (x)"):
+                record = EvidenceRecord(OPEN_CODE_REVIEW, "R1", "solid-01", "low", path, 3, 5, text)
+                other = EvidenceRecord(CLEAN_CODE_REVIEW, "s-1", "solid-01", "low", "z.py", 1, None, "t")
+                cell = "; ".join(["p/(q).py:9", _citation(record), _citation(other)])
+                self.assertEqual((["p/(q).py:9"], [CitedFinding("%s:3-5" % path, "open-code-review", "R1", text),
+                                                   CitedFinding("z.py:1", "clean-code-review", "s-1", "t")]), parse_evidence(cell), (path, text))
 
 
 class IngestTest(FolderTestCase):

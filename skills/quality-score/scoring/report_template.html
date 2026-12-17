@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="quality-score">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quality report</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#f6f7f9; --panel:#fff; --fg:#1c2230; --muted:#5d6678; --border:#dfe3ea; --accent:#3b5bdb; --accent-soft:#e7ecff;
+  --s1:#c93c3c; --s2:#e8833a; --s3:#e3b23c; --s4:#8cc26b; --s5:#2f9e5b; --na:#b9bfcb; --on-na:#111;
+  --ok:#2f9e5b; --warn:#c77d12; --bad:#d64545; --info:#3b5bdb;
+  --shadow:0 1px 2px rgba(20,30,50,.06),0 4px 14px rgba(20,30,50,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#12151c;--panel:#1b2029;--fg:#e6e9f0;--muted:#9aa3b5;--border:#2d3442;--accent:#7f9bff;--accent-soft:#252d4a;--na:#4a5163;--on-na:#fff;--shadow:none}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--accent)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+nav.top{position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--border);display:flex;gap:4px;padding:8px 16px;overflow-x:auto;white-space:nowrap}
+nav.top a{text-decoration:none;color:var(--muted);padding:6px 10px;border-radius:6px;font-size:13px}
+nav.top a:hover{background:var(--accent-soft);color:var(--accent)}
+main{max-width:1200px;margin:0 auto;padding:24px 16px 80px}
+section{margin:0 0 44px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:21px;margin:0 0 4px}
+h3{font-size:16px;margin:22px 0 8px}
+.lead{color:var(--muted);margin:0 0 16px;max-width:90ch}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center}
+@media(max-width:720px){.hero{grid-template-columns:1fr}}
+.kpi .v{font-size:28px;font-weight:700;line-height:1.1}
+.kpi .l{color:var(--muted);font-size:12.5px;margin-top:2px}
+.kpi .n{color:var(--muted);font-size:12px;margin-top:6px}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--border);background:var(--bg);color:var(--muted);white-space:nowrap}
+.pill.warn{color:var(--warn);border-color:var(--warn)}
+.sc{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:6px;font-weight:700;font-size:13px;color:#111}
+.sc[data-s="1"]{background:var(--s1);color:#fff}.sc[data-s="2"]{background:var(--s2)}.sc[data-s="3"]{background:var(--s3)}.sc[data-s="4"]{background:var(--s4)}.sc[data-s="5"]{background:var(--s5)}.sc[data-s="na"]{background:var(--na);color:var(--on-na)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;position:sticky;top:0;background:var(--panel)}
+tr.click:focus-visible,.strip i:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--accent-soft)}
+.tw{overflow:auto;max-height:640px;border:1px solid var(--border);border-radius:10px}
+.bar{height:12px;border-radius:6px;background:var(--border);overflow:hidden;position:relative}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.row{display:grid;grid-template-columns:150px 1fr 110px;gap:10px;align-items:center;margin:6px 0;font-size:13.5px}
+.row .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip{display:flex;gap:3px}
+.strip i{flex:1;height:18px;border-radius:3px;cursor:pointer;min-width:6px}
+.strip i.ex{outline:2px dashed var(--fg);outline-offset:-3px;opacity:.9}
+.strip i[data-s="1"]{background:var(--s1)}.strip i[data-s="2"]{background:var(--s2)}.strip i[data-s="3"]{background:var(--s3)}.strip i[data-s="4"]{background:var(--s4)}.strip i[data-s="5"]{background:var(--s5)}.strip i[data-s="na"]{background:var(--na)}
+.heat{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center}
+.heat .cells{display:flex;flex-wrap:wrap;gap:4px}
+.cell{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12.5px;cursor:pointer;color:#111;border:0;padding:0}
+.cell[data-s="1"]{background:var(--s1);color:#fff}.cell[data-s="2"]{background:var(--s2)}.cell[data-s="3"]{background:var(--s3)}.cell[data-s="4"]{background:var(--s4)}.cell[data-s="5"]{background:var(--s5)}.cell[data-s="na"]{background:var(--na);color:var(--on-na)}
+.cell.ex{outline:2px dashed var(--fg);outline-offset:-3px}
+.cell:hover,.cell:focus-visible{transform:scale(1.12);outline:2px solid var(--accent)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.take{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.take li{padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+input[type=search],select{background:var(--panel);color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font:inherit;font-size:13.5px}
+.attn{display:grid;gap:12px}
+.attn .card{border-left:5px solid var(--bad)}
+.attn .card[data-s="2"]{border-left-color:var(--s2)}.attn .card[data-s="3"]{border-left-color:var(--s3)}
+.attn h3{margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:13.5px;margin:4px 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.drawer{position:fixed;inset:0;background:rgba(10,15,25,.55);display:none;z-index:50;justify-content:flex-end}
+.drawer.open{display:flex}
+.drawer .panel{width:min(760px,100%);height:100%;overflow:auto;background:var(--panel);padding:20px;box-shadow:-8px 0 30px rgba(0,0,0,.3)}
+.drawer .close{float:right}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--border);background:var(--panel);color:var(--fg);padding:5px 12px;border-radius:8px}
+.btn:hover{background:var(--accent-soft)}
+.sl{border-left:3px solid var(--border);padding:2px 0 2px 10px;margin:6px 0;font-size:13.5px}
+.sl.dim{opacity:.5}
+.finding{padding:6px 0;border-bottom:1px dashed var(--border);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:800px){.two{grid-template-columns:1fr}}
+.wf label{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:13.5px}
+.big{font-size:34px;font-weight:800}
+.delta.up{color:var(--ok)}.delta.down{color:var(--bad)}
+.hidden{display:none}
+@media print{nav.top,.drawer,.chips,input,select{display:none!important}body{background:#fff}.card{box-shadow:none}.tw{max-height:none}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Sections">
+  <a href="#summary">Summary</a><a href="#areas">Areas</a><a href="#heatmap">Heatmap</a><a href="#attention">Needs attention</a><a href="#strengths">Strengths</a>
+  <a href="#findings">Review findings</a><a href="#consistency">Strong scores with findings</a><a href="#whatif">What-if</a><a href="#explorer">All items</a><a href="#method">Method</a>
+</nav>
+<main>
+
+<section id="summary">
+  <h1 id="title"></h1>
+  <p class="lead" id="subtitle"></p>
+  <div class="card hero">
+    <div id="gauge"></div>
+    <div class="grid g4" id="kpis"></div>
+  </div>
+  <details class="card" open style="margin-top:14px">
+    <summary style="cursor:pointer;font-weight:700">How to read this report: key terms</summary>
+    <dl class="kv" style="grid-template-columns:150px 1fr;margin-top:10px" id="glossary"></dl>
+  </details>
+  <h3>What the data says</h3>
+  <ul class="take" id="takeaways"></ul>
+</section>
+
+<section id="areas">
+  <h2>Scores by area</h2>
+  <p class="lead" id="areasLead"></p>
+  <div class="two">
+    <div class="card" id="areaRows"></div>
+    <div class="card" id="radarCard"><h3 style="margin-top:0">Radar: all items vs core only</h3><div id="radar"></div></div>
+  </div>
+  <div class="two" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0" id="histTitle"></h3><div id="hist"></div></div>
+    <div class="card" id="coreExtraCard"><h3 style="margin-top:0">Core vs extra items</h3><div id="coreExtra"></div></div>
+  </div>
+</section>
+
+<section id="heatmap">
+  <h2>Every item at a glance</h2>
+  <p class="lead">Click a cell for the anchor, the rationale, the cited files and the review findings.</p>
+  <div class="card"><div class="legend" id="legend"></div><div class="heat" id="heat"></div></div>
+</section>
+
+<section id="attention">
+  <h2>Needs attention: items scored 3 or lower</h2>
+  <p class="lead">Each card repeats the judges' rationale, the rubric sentence for the next rung and the first review findings attached to the item.</p>
+  <div class="attn" id="attnList"></div>
+</section>
+
+<section id="strengths">
+  <h2>Strengths: items scored 5</h2>
+  <p class="lead">An item with a finding count is a 5 whose own evidence still lists review findings; see "Strong scores with findings".</p>
+  <div class="grid g3" id="fiveList"></div>
+</section>
+
+<section id="findings">
+  <h2>Review findings embedded in the evidence</h2>
+  <p class="lead">The Evidence column carries findings from the optional code-review sources (rule id, location, suggested change). They are parsed here; none is invented or re-rated.</p>
+  <div class="grid g3" id="findKpis"></div>
+  <div class="two" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0">By rule group</h3><div id="fGroups"></div></div>
+    <div class="card"><h3 style="margin-top:0">By top-level folder</h3><div id="fLayers"></div></div>
+  </div>
+  <div class="two" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0">Most frequent rules</h3><div id="fRules"></div></div>
+    <div class="card"><h3 style="margin-top:0">Hotspot files</h3><div id="fFiles"></div></div>
+  </div>
+  <h3>All findings</h3>
+  <div class="chips" style="align-items:center"><select id="fGroupSel" aria-label="Rule group"></select><input type="search" id="fSearch" placeholder="Search file, rule or text" style="flex:1;min-width:220px"><span class="muted small" id="fCount"></span></div>
+  <div class="tw"><table><thead><tr><th>Location</th><th>Rule</th><th>Suggested change</th><th>Cited by</th></tr></thead><tbody id="fBody"></tbody></table></div>
+</section>
+
+<section id="consistency">
+  <h2>Strong scores with findings</h2>
+  <p class="lead">A score of 5 whose own evidence lists review findings deserves a second look. This is an observation, not a re-score.</p>
+  <div class="grid g3" id="consKpis"></div>
+  <div class="tw" style="max-height:none;margin-top:14px"><table><thead><tr><th>Item</th><th>Findings</th><th>First findings</th></tr></thead><tbody id="consBody"></tbody></table></div>
+</section>
+
+<section id="whatif">
+  <h2>What-if calculator</h2>
+  <p class="lead">Set a hypothetical score per item to see the effect on the two overall figures. This is arithmetic on the workbook's own formula, not a forecast.</p>
+  <div class="card">
+    <div class="chips"><button class="btn" id="wfLift">Lift weak (3 or lower) items to 4</button><button class="btn" id="wfDrop">Drop 5s that carry findings to 4</button><button class="btn" id="wfBoth">Both</button><button class="btn" id="wfReset">Reset</button></div>
+    <div class="two"><div class="wf" id="wfList"></div><div id="wfOut"></div></div>
+  </div>
+</section>
+
+<section id="explorer">
+  <h2>All items</h2>
+  <div class="chips" style="align-items:center">
+    <select id="xArea" aria-label="Area"></select>
+    <select id="xScore" aria-label="Score"><option value="">Any score</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="na">no score</option></select>
+    <select id="xKind" aria-label="Kind"><option value="">Core + extra</option><option value="core">Core only (default checklist)</option><option value="extra">Extra only (optional)</option></select>
+    <select id="xType" aria-label="Evidence type"><option value="">Any evidence type</option></select>
+    <input type="search" id="xSearch" placeholder="Search id, rationale or evidence" style="flex:1;min-width:220px"><span class="muted small" id="xCount"></span>
+  </div>
+  <div class="tw"><table><thead><tr><th>ID</th><th>Area</th><th>Score</th><th>Evidence type</th><th>Findings</th><th>Matched anchor</th></tr></thead><tbody id="xBody"></tbody></table></div>
+</section>
+
+<section id="method">
+  <h2>Method and caveats</h2>
+  <div class="grid g2" id="methodCards"></div>
+  <h3>Run information</h3>
+  <div class="tw" style="max-height:none"><table id="runInfo"></table></div>
+</section>
+
+</main>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Item details"><div class="panel" id="drawerPanel"></div></div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(()=>{
+const D=JSON.parse(document.getElementById('data').textContent);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const SCORE_DECIMALS=1; /* as the CLI and the workbook round the overall score */
+const plural=(n,one,many)=>n===1?one:many;
+const f1=n=>n==null?'n/a':n.toFixed(SCORE_DECIMALS);
+const pct=(n,t)=>t?Math.round(n/t*100):0;
+const sc=s=>`<span class="sc" data-s="${s==null?'na':s}">${s==null?'–':s}</span>`;
+const SCORES=[1,2,3,4,5];
+const WEAK_MAX=3, FIVE=SCORES[SCORES.length-1], LIFT_TARGET=4, TOP_AREAS=3, MAX_LISTED=8, MAX_RULES=12, MAX_FILES=12, MAX_SHOWN_FINDINGS=3, MAX_WORKBOOK_TEXT=420;
+const L=D.labels, F=L.fields, RI=Object.fromEntries(D.runInfo), TYPE_TOOL_UNAVAILABLE=L.types.toolUnavailable, TYPE_MEASURED=L.types.measured, TYPE_JUDGED=L.types.judged, STATUS_SCORED=L.statuses.scored, STATUS_NA=L.statuses.notApplicable, STATUS_UNSCORED=L.statuses.unscored;
+
+const GAUGE_VIEW=160, GAUGE_SIZE=170, GAUGE_RADIUS=64;
+const RADAR={cx:200,cy:190,r0:130,labelScale:5.65,viewBox:'-50 0 500 400'};
+const HIST_LABEL_PX=30, HIST_COUNT_PX=150, CORE_EXTRA_LABEL_PX=150;
+const DELTA_DECIMALS=3, DELTA_EPSILON=5*10**-(DELTA_DECIMALS+1); /* half a unit of the last shown decimal */
+
+const byNaturalId=(a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true});
+const hideSection=id=>{$('#'+id).classList.add('hidden');const link=document.querySelector(`nav.top a[href="#${id}"]`);if(link)link.classList.add('hidden')};
+const items=D.items, byId=Object.fromEntries(items.map(i=>[i.id,i]));
+const scored=items.filter(i=>i.status===STATUS_SCORED);
+const AREAS=D.areas.map(a=>a.id), areaName=Object.fromEntries(D.areas.map(a=>[a.id,a.name]));
+const allCC=D.findings; /* each finding once, with the ids of the items citing it */
+const core=scored.filter(i=>!i.extra), extra=scored.filter(i=>i.extra);
+const overallOf=list=>{const by={};list.forEach(i=>{(by[i.area]??=[]).push(i.score)});return mean(Object.values(by).map(mean))};
+const itemMean=mean(scored.map(i=>i.score)), coreMean=mean(core.map(i=>i.score)), extraMean=mean(extra.map(i=>i.score));
+const overall=D.overall;
+const weak=scored.filter(i=>i.score<=WEAK_MAX).sort((a,b)=>a.score-b.score||byNaturalId(a,b));
+const fives=scored.filter(i=>i.score===FIVE);
+const fivesWithFindings=fives.filter(i=>i.findings.length);
+const areaStats=D.areas.map(a=>{
+  const coreOfArea=scored.filter(i=>i.area===a.id&&!i.extra);
+  return {a:a.id,n:a.scored,mean:a.average,coreMean:mean(coreOfArea.map(i=>i.score)),items:items.filter(i=>i.area===a.id)};
+});
+const scoredAreas=areaStats.filter(a=>a.n);
+const extraItems=items.filter(i=>i.extra);
+const naCount=items.filter(i=>i.status===STATUS_NA).length, unscoredCount=items.filter(i=>i.status===STATUS_UNSCORED).length;
+const dist=SCORES.map(s=>({s,n:scored.filter(i=>i.score===s).length,core:core.filter(i=>i.score===s).length,extra:extra.filter(i=>i.score===s).length}));
+
+/* ---------- header ---------- */
+document.title='Quality report: '+RI[F.project]+' ('+RI[F.date]+')';
+$('#title').textContent='Quality report: '+RI[F.project];
+$('#subtitle').innerHTML=`Commit <code>${esc(RI[F.commit].slice(0,7))}</code> · ${esc(RI[F.date])} · rubric v${esc(RI[F.rubricVersion])} · ${esc(RI[F.languages]||'no language detected')} · ${esc(RI[F.filesRead])} files read`;
+const kp=(v,l,n)=>`<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${n?`<div class="n">${n}</div>`:''}</div>`;
+const gaugeScore=v=>Math.min(FIVE,Math.max(1,Math.round(v??1)));
+function gauge(v){
+  const r=GAUGE_RADIUS,mid=GAUGE_VIEW/2,c=2*Math.PI*r,frac=v==null?0:v/FIVE;
+  return `<svg viewBox="0 0 ${GAUGE_VIEW} ${GAUGE_VIEW}" width="${GAUGE_SIZE}" height="${GAUGE_SIZE}" role="img" aria-label="Overall ${f1(v)} of ${FIVE}"><circle cx="${mid}" cy="${mid}" r="${r}" fill="none" stroke="var(--border)" stroke-width="14"/><circle cx="${mid}" cy="${mid}" r="${r}" fill="none" stroke="var(--s${gaugeScore(v)})" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(c*frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${mid} ${mid})"/><text x="${mid}" y="${mid+2}" text-anchor="middle" font-size="${v==null?24:34}" font-weight="800" fill="currentColor">${v==null?'none':f1(v)}</text><text x="${mid}" y="${mid+24}" text-anchor="middle" font-size="12" fill="var(--muted)">of ${FIVE} overall</text></svg>`;
+}
+$('#gauge').innerHTML=gauge(overall);
+const kpis=[
+ kp(f1(overall),'Workbook "Overall"',`mean of the ${scoredAreas.length} area means`),
+ kp(f1(itemMean),`Mean of ${scored.length} items`,'each item counts once')];
+if(extra.length&&core.length) kpis.push(kp(f1(coreMean),`Core items (${core.length})`,'default checklist, always scored'),kp(f1(extraMean),`Extra items (${extra.length})`,'optional checklist, can be switched off'));
+else kpis.push(kp(`${core.length}`,'Core items scored',extraItems.length?'default checklist, always scored':'default checklist; the extra items are switched off'));
+kpis.push(kp(`${fives.length}`,'Items scored 5',`${pct(fives.length,scored.length)}% of scored`),
+ kp(`${weak.length}`,'Items scored 3 or lower',`${weak.filter(i=>i.score<=2).length} at 1–2`),
+ kp(`${D.scoredItems}/${D.totalItems}`,'Items scored',`${naCount} not applicable${unscoredCount?`, ${unscoredCount} unscored`:''}`),
+ kp(`${allCC.length}`,'Review findings','in the evidence column'));
+$('#kpis').innerHTML=kpis.join('');
+
+/* ---------- glossary ---------- */
+/* the glossary is constant text with markup of its own: only the run's area name is dynamic, and it goes through esc() */
+const terms=[
+ ['Item',`One quality check from the rubric, scored 1 (worst) to 5 (best). This run has ${items.length} items: ${scored.length} scored, ${naCount} not applicable${unscoredCount?`, ${unscoredCount} unscored`:''}.`],
+ ['Area',`A group of items, for example <i>${esc(AREAS[0]||'solid')}</i>. This run has ${AREAS.length}.`],
+ ['<b>Core</b> items',`The <b>default checklist</b>: ${core.length} scored items that every quality-score run judges.`],
+ ['<b>Extra</b> items',extraItems.length?`${extraItems.length} <b>optional</b> items on top of the core (operations, security, privacy, build, documentation and similar). A run can switch them off (<code>--no-extras</code>); this run included them. Each extra sits inside an area, so it moves that area's average. Extras have a dashed outline.`:`Optional items on top of the core. This run switched them off (<code>--no-extras</code>), so only core items are listed.`],
+ ['Anchor','The rubric\'s one-sentence description of what a 1, a 3 and a 5 look like for an item. A 2 or a 4 means "between two anchors".'],
+ ['Overall','The workbook averages the items inside each area, then averages the area averages (areas without a scored item are left out). A plain average over all scored items is shown next to it.'],
+ ['Evidence type',`<i>${esc(TYPE_JUDGED)}</i>: an agent read the files and decided; <i>${esc(TYPE_MEASURED)}</i>: a tool produced the number; <i>${esc(TYPE_TOOL_UNAVAILABLE)}</i>: the item is meant to be measured but the tool did not run, so it is an estimate.`],
+ ['Finding','A concrete suggested change from an optional code-review source, attached to an item as evidence.']];
+$('#glossary').innerHTML=terms.map(([t,d])=>`<dt>${t}</dt><dd>${d}</dd>`).join('');
+
+function renderScored(){
+  renderTakeaways();renderAreaRows();renderRadar();renderDistribution();renderCoreExtra();renderHeatmap();renderAttention();renderStrengths();renderFindings();renderWhatIf();
+}
+
+/* ---------- takeaways ---------- */
+function idList(list){return list.slice(0,MAX_LISTED).map(i=>`<code>${esc(i.id)}</code>`).join(', ')+(list.length>MAX_LISTED?`, +${list.length-MAX_LISTED} more`:'')}
+function renderTakeaways(){
+  const best=[...scoredAreas].sort((a,b)=>b.mean-a.mean), worst=[...best].reverse();
+  const take=[];
+  take.push(`<b>Strongest areas:</b> ${best.slice(0,TOP_AREAS).map(a=>`${esc(a.a)} ${f1(a.mean)}`).join(', ')}. ${fives.length} ${plural(fives.length,'item scores','items score')} 5.`);
+  if(scoredAreas.length>1) take.push(`<b>Weakest areas:</b> ${worst.slice(0,TOP_AREAS).map(a=>`${esc(a.a)} ${f1(a.mean)}`).join(', ')}.`);
+  const weakExtras=weak.filter(i=>i.extra).length;
+  take.push(weak.length?`<b>${weak.length} ${plural(weak.length,'item scores','items score')} 3 or lower:</b> ${idList(weak)}.${extraItems.length?` ${weakExtras} of them ${plural(weakExtras,'is an extra','are extras')}.`:''}`:`<b>No item scores 3 or lower.</b>`);
+  if(extra.length&&core.length) take.push(`<b>${extraMean<coreMean?'Extras score lower than core':extraMean>coreMean?'Extras score higher than core':'Extras and core score the same'}:</b> ${f1(extraMean)} (${extra.length} extra items) vs ${f1(coreMean)} (${core.length} core items). The default checklist alone gives ${f1(coreMean)}.`);
+  const measured=items.filter(i=>i.type===TYPE_MEASURED), unavailable=items.filter(i=>i.type===TYPE_TOOL_UNAVAILABLE);
+  take.push(`<b>Evidence confidence:</b> ${measured.length} ${plural(measured.length,'item is','items are')} measured by a tool, ${unavailable.length} ${plural(unavailable.length,'is','are')} judged because the tool was unavailable${unavailable.length?` (${idList(unavailable)})`:''}. Tools that ran: ${esc(RI[F.toolsRan]||'none')}.`);
+  if(fivesWithFindings.length) take.push(`<b>${fivesWithFindings.length} of ${fives.length} items scored 5 still carry review findings:</b> ${idList(fivesWithFindings)}.`);
+  if(naCount||unscoredCount) take.push(`<b>${naCount} ${plural(naCount,'item','items')} not applicable${unscoredCount?` and ${unscoredCount} without valid evidence (unscored)`:''}</b> are left out of every average.`);
+  $('#takeaways').innerHTML=take.map(t=>`<li>${t}</li>`).join('');
+}
+
+/* ---------- areas ---------- */
+function renderAreaRows(){
+  $('#areasLead').innerHTML=`Each block is one item (click for evidence); a dashed outline marks an extra (optional) item. <b>all</b> = every scored item; <b>core</b> = only the default-checklist items.`;
+  const strip=list=>`<div class="strip">${list.map(i=>`<i data-s="${i.score??'na'}" class="${i.extra?'ex':''}" title="${esc(i.id)}: ${i.score??'no score'}" data-id="${esc(i.id)}"></i>`).join('')}</div>`;
+  $('#areaRows').innerHTML=`<div class="row small muted"><span>Area</span><span>Items</span><span style="text-align:right" title="average of all items · average of core items only">all · core only</span></div>`+areaStats.map(a=>
+   `<div class="row"><span class="lab" title="${esc(areaName[a.a])}"><b>${esc(a.a)}</b></span>${strip(a.items.slice().sort((x,y)=>(y.score??0)-(x.score??0)))}<span style="text-align:right" class="mono">${a.n?`${f1(a.mean)} · ${a.coreMean==null?'–':f1(a.coreMean)}`:'no score'}</span></div>`).join('');
+  document.querySelectorAll('.strip i').forEach(strip=>bindOpen(strip,strip.dataset.id));
+}
+function radarSvg(){
+  const areas=scoredAreas, count=areas.length, {cx,cy,r0:radius,labelScale}=RADAR, showCore=extra.length>0, noCore=showCore?areas.filter(a=>a.coreMean==null):[];
+  const point=(index,value)=>{const angle=-Math.PI/2+index*2*Math.PI/count, r=radius*value/FIVE;return [cx+r*Math.cos(angle),cy+r*Math.sin(angle)]};
+  const polygon=values=>values.map((value,index)=>value==null?null:point(index,value).join(',')).filter(Boolean).join(' ');
+  let g='';
+  for(const k of SCORES){g+=`<polygon points="${areas.map((_,index)=>point(index,k).join(',')).join(' ')}" fill="none" stroke="var(--border)"/><text x="${cx+4}" y="${cy-radius*k/FIVE+12}" font-size="10" fill="var(--muted)">${k}</text>`}
+  areas.forEach((area,index)=>{const [x,y]=point(index,FIVE),[labelX,labelY]=point(index,labelScale);g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--border)"/><text x="${labelX}" y="${labelY}" font-size="11.5" text-anchor="${labelX<cx-6?'end':labelX>cx+6?'start':'middle'}" fill="currentColor">${esc(area.a)}</text>`});
+  g+=`<polygon points="${polygon(areas.map(a=>a.mean))}" fill="var(--accent)" fill-opacity=".25" stroke="var(--accent)" stroke-width="2"/>`;
+  if(showCore) g+=`<polygon points="${polygon(areas.map(a=>a.coreMean))}" fill="none" stroke="var(--fg)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+  areas.forEach((area,index)=>{const [x,y]=point(index,area.mean);g+=`<circle cx="${x}" cy="${y}" r="3.5" fill="var(--accent)"><title>${esc(area.a)}: ${f1(area.mean)}</title></circle>`});
+  const coreKey=showCore?'<span><i class="sw" style="border:2px dashed var(--fg)"></i>core only (default checklist, without extras)</span>':'';
+  const noCoreKey=noCore.length?`<span>no core data: ${noCore.map(a=>esc(a.a)).join(', ')}</span>`:'';
+  return `<svg viewBox="${RADAR.viewBox}" width="100%" style="max-width:520px" role="img" aria-label="Radar of area means">${g}</svg><div class="legend"><span><i class="sw" style="background:var(--accent);opacity:.5"></i>all items</span>${coreKey}${noCoreKey}</div>`;
+}
+const MIN_RADAR_AREAS=3;
+function renderRadar(){
+  if(scoredAreas.length>=MIN_RADAR_AREAS)$('#radar').innerHTML=radarSvg();else $('#radarCard').classList.add('hidden');
+}
+const histBar=(count,maxCount,score,faded)=>`<i style="width:${count/maxCount*100}%;background:var(--s${score});${faded?'opacity:.5;':''}float:left"></i>`;
+const histRow=(d,maxCount)=>`<div class="row" style="grid-template-columns:${HIST_LABEL_PX}px 1fr ${HIST_COUNT_PX}px">${sc(d.s)}<div class="bar" style="height:20px">${histBar(d.core,maxCount,d.s,false)}${histBar(d.extra,maxCount,d.s,true)}</div><span class="mono small">${d.n}${extra.length?` (${d.core} core + ${d.extra} extra)`:''}</span></div>`;
+function renderDistribution(){
+  const maxCount=Math.max(...dist.map(d=>d.n),1), peak=dist.reduce((a,b)=>b.n>a.n?b:a);
+  $('#histTitle').textContent=`Score distribution (${scored.length} scored items)`;
+  $('#hist').innerHTML=dist.map(d=>histRow(d,maxCount)).join('')+`<p class="muted small">${extra.length?'Solid bar = core items, faded = extra items. ':''}The most common score is ${peak.s} (${peak.n} of ${scored.length} items, ${pct(peak.n,scored.length)}%).</p>`;
+}
+const coreExtraCounts=list=>`${list.length} items · ${list.filter(i=>i.score<=WEAK_MAX).length} at 3 or lower · ${list.filter(i=>i.score===FIVE).length} at 5`;
+const coreExtraRow=(name,list,average)=>`<div class="row" style="grid-template-columns:${CORE_EXTRA_LABEL_PX}px 1fr 60px"><span>${name}</span><div class="bar" style="height:16px"><i style="width:${average/FIVE*100}%;background:var(--s4)"></i></div><span class="mono">${f1(average)}</span></div><div class="muted small" style="margin:-2px 0 8px 160px">${coreExtraCounts(list)}</div>`;
+function renderCoreExtra(){
+  if(!(extra.length&&core.length)){$('#coreExtraCard').classList.add('hidden');return}
+  $('#coreExtra').innerHTML=[['Core (default checklist)',core,coreMean],['Extra (optional)',extra,extraMean]].map(([name,list,average])=>coreExtraRow(name,list,average)).join('')+`<p class="muted small">Overall (mean of area means) ${f1(overall)}; mean of items ${f1(itemMean)}. They differ because every area weighs the same however many items it has.</p>`;
+}
+
+/* ---------- heatmap ---------- */
+const heatCell=i=>`<button class="cell ${i.extra?'ex':''}" data-s="${i.score??'na'}" data-id="${esc(i.id)}" title="${esc(i.id)}" aria-label="${esc(i.id)} score ${i.score??'none'}">${i.score??'–'}</button>`;
+function renderHeatmap(){
+  $('#legend').innerHTML=SCORES.map(s=>`<span><i class="sw" style="background:var(--s${s})"></i>${s}</span>`).join('')+`<span><i class="sw" style="background:var(--na)"></i>no score</span>`+(extra.length?`<span><i class="sw" style="border:2px dashed var(--fg)"></i>extra item</span>`:'');
+  $('#heat').innerHTML=AREAS.map(a=>`<b title="${esc(areaName[a])}">${esc(a)}</b><div class="cells">${items.filter(i=>i.area===a).sort(byNaturalId).map(heatCell).join('')}</div>`).join('');
+  document.querySelectorAll('.cell').forEach(cell=>bindOpen(cell,cell.dataset.id));
+}
+
+/* ---------- attention ---------- */
+const findingLine=c=>`<div class="small"><span class="mono">${esc(c.loc)}</span> · ${esc(c.rule)} ${esc(c.title)}${c.msg?`: ${esc(c.msg)}`:''}</div>`;
+const nextRung=s=>s<=2?3:FIVE;
+function renderAttention(){
+  $('#attnList').innerHTML=weak.length?weak.map(i=>{
+    const said=i.rationale.filter(p=>!p.elsewhere), full=(said.length?said:i.rationale).map(p=>p.text).join(' '), rationale=full.slice(0,MAX_WORKBOOK_TEXT);
+    return `<div class="card" data-s="${i.score}"><h3>${sc(i.score)} <span class="mono">${esc(i.id)}</span> <span class="pill">${esc(i.area)}</span>${i.extra?'<span class="pill" title="Extra = optional checklist item">extra</span>':''}</h3>
+    <dl class="kv"><dt>Judges say</dt><dd>${esc(rationale)}${full.length>MAX_WORKBOOK_TEXT?'…':''}</dd><dt>To move up</dt><dd><span class="muted">Rubric score ${nextRung(i.score)}:</span> ${esc(nextRung(i.score)===3?i.a3:i.a5)}</dd>${i.findings.length?`<dt>Findings</dt><dd>${i.findings.slice(0,MAX_SHOWN_FINDINGS).map(findingLine).join('')}</dd>`:''}</dl>
+    <button class="btn" data-id="${esc(i.id)}">Open full evidence</button></div>`}).join(''):'<div class="card">No item scores 3 or lower.</div>';
+  $('#attnList').querySelectorAll('button').forEach(button=>bindOpen(button,button.dataset.id));
+}
+
+/* ---------- strengths ---------- */
+const ANCHOR_PREVIEW=170;
+const itemLink=id=>`<a href="#" data-id="${esc(id)}" class="mono">${esc(id)}</a>`;
+const findingRow=c=>`<tr><td class="mono">${esc(c.loc)}</td><td><span class="mono">${esc(c.rule)}</span><br><span class="muted small">${esc(c.title)}</span></td><td>${esc(c.msg||c.title)}</td><td>${c.items.map(itemLink).join(', ')}</td></tr>`;
+const findingPill=n=>n?`<span class="pill warn">${n} ${plural(n,'finding','findings')}</span>`:'';
+const anchorPreview=text=>esc((text||'').slice(0,ANCHOR_PREVIEW))+((text||'').length>ANCHOR_PREVIEW?'…':'');
+const fiveCard=i=>`<div class="card"><div style="display:flex;gap:8px;align-items:center">${sc(FIVE)}<b class="mono">${esc(i.id)}</b>${i.extra?'<span class="pill">extra</span>':''}${findingPill(i.findings.length)}</div><p class="small muted" style="margin:8px 0">${anchorPreview(i.a5)}</p><button class="btn" data-id="${esc(i.id)}">Evidence</button></div>`;
+function renderStrengths(){
+  $('#fiveList').innerHTML=fives.length?fives.map(fiveCard).join(''):'<div class="card">No item scores 5.</div>';
+  $('#fiveList').querySelectorAll('button').forEach(button=>bindOpen(button,button.dataset.id));
+}
+
+/* ---------- findings ---------- */
+const countBy=(list,keyOf)=>{const counts=new Map();list.forEach(entry=>{const key=keyOf(entry);counts.set(key,(counts.get(key)||0)+1)});return [...counts.entries()].sort((a,b)=>b[1]-a[1])};
+const fileOf=c=>c.loc.replace(/:\d+(?:-\d+)?$/,'');
+const ruleGroup=c=>c.rule.split('-')[0];
+const topFolder=c=>{const file=fileOf(c);const slash=file.indexOf('/');return slash<0?'(project root)':file.slice(0,slash)};
+const hbar=(label,n,max,full)=>`<div class="row" style="grid-template-columns:${full?'250px':'190px'} 1fr 40px"><span class="lab" title="${esc(full||label)}">${esc(label)}</span><div class="bar"><i style="width:${n/max*100}%"></i></div><span class="mono">${n}</span></div>`;
+function renderFindings(){
+  if(!allCC.length){['findings','consistency'].forEach(hideSection);return}
+  $('#findKpis').innerHTML=[kp(allCC.length,'findings','each a distinct location and rule'),kp(new Set(allCC.map(c=>c.rule)).size,'distinct rules',''),kp(new Set(allCC.map(fileOf)).size,'files affected','')].map(x=>`<div class="card">${x}</div>`).join('');
+  const groupCounts=countBy(allCC,ruleGroup);$('#fGroups').innerHTML=groupCounts.map(([key,n])=>hbar(key,n,groupCounts[0][1])).join('');
+  const folderCounts=countBy(allCC,topFolder);$('#fLayers').innerHTML=folderCounts.map(([key,n])=>hbar(key,n,folderCounts[0][1])).join('');
+  const titles={};allCC.forEach(c=>titles[c.rule]=c.title);
+  const ruleCounts=countBy(allCC,c=>c.rule).slice(0,MAX_RULES);$('#fRules').innerHTML=ruleCounts.map(([key,n])=>hbar(`${key} ${titles[key]}`.trim(),n,ruleCounts[0][1],`${key} ${titles[key]}`.trim())).join('');
+  const fileCounts=countBy(allCC,fileOf).slice(0,MAX_FILES);$('#fFiles').innerHTML=fileCounts.map(([key,n])=>hbar(key.split('/').slice(-2).join('/'),n,fileCounts[0][1],key)).join('');
+  $('#fGroupSel').innerHTML='<option value="">All groups</option>'+groupCounts.map(([key,n])=>`<option value="${esc(key)}">${esc(key)} (${n})</option>`).join('');
+  const renderFindingRows=()=>{
+    const group=$('#fGroupSel').value,query=$('#fSearch').value.toLowerCase();
+    const rows=allCC.filter(c=>(!group||ruleGroup(c)===group)&&(!query||(c.loc+c.rule+c.title+c.msg).toLowerCase().includes(query)));
+    $('#fCount').textContent=`${rows.length} of ${allCC.length}`;
+    $('#fBody').innerHTML=rows.map(findingRow).join('');
+    $('#fBody').querySelectorAll('a').forEach(link=>bindOpen(link,link.dataset.id));
+  };
+  $('#fGroupSel').addEventListener('change',renderFindingRows);$('#fSearch').addEventListener('input',renderFindingRows);renderFindingRows();
+  $('#consKpis').innerHTML=[kp(`${fivesWithFindings.length} of ${fives.length}`,'items scored 5 with findings in their evidence',''),kp(`${fives.length-fivesWithFindings.length}`,'items scored 5 with none','')].map(x=>`<div class="card">${x}</div>`).join('');
+  $('#consBody').innerHTML=fivesWithFindings.map(i=>`<tr class="click" data-id="${esc(i.id)}"><td><span class="mono">${esc(i.id)}</span>${i.extra?' <span class="pill">extra</span>':''}</td><td>${i.findings.length}</td><td>${i.findings.slice(0,MAX_SHOWN_FINDINGS).map(findingLine).join('')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No item scored 5 carries a finding.</td></tr>';
+  $('#consBody').querySelectorAll('tr.click').forEach(row=>bindOpen(row,row.dataset.id));
+}
+
+/* ---------- anchor reporting (Method) ---------- */
+function anchorObservations(){
+  const counts=new Map(); /* score -> Map(rung "1"/"3"/"5", or null for free text -> items) */
+  scored.forEach(i=>{const rung=i.anchorMatch??null,byRung=counts.get(i.score)??new Map();byRung.set(rung,(byRung.get(rung)||0)+1);counts.set(i.score,byRung)});
+  const byRungOrder=([a],[b])=>(a===null)-(b===null)||String(a).localeCompare(b);
+  const observed=[...counts.entries()].sort(([a],[b])=>a-b).flatMap(([score,byRung])=>[...byRung.entries()].sort(byRungOrder).map(([rung,n])=>`score ${score} → ${rung===null?'custom text':'anchor '+rung} ×${n}`));
+  return `"Matched anchor" holds either a rubric anchor verbatim (1, 3 or 5) or free text. Observed: ${observed.join('; ')}. A score that quotes a different anchor than its own, or free text, is a judgement between anchors: read the rationale for what is missing.`;
+}
+
+/* ---------- what-if ---------- */
+function renderWhatIf(){
+  const whatIfIds=[...weak.map(i=>i.id),...fivesWithFindings.map(i=>i.id)];
+  if(!whatIfIds.length){hideSection('whatif');return}
+  let whatIfScores={};const resetScores=()=>{whatIfScores=Object.fromEntries(whatIfIds.map(id=>[id,byId[id].score]))};resetScores();
+  const deltaHtml=(now,before)=>{const change=now-before;return `<span class="delta ${change>DELTA_EPSILON?'up':change<-DELTA_EPSILON?'down':''}">${change>0?'+':''}${change.toFixed(DELTA_DECIMALS)}</span>`};
+  const draw=()=>{
+    $('#wfList').innerHTML=whatIfIds.map(id=>`<label><span><span class="mono">${esc(id)}</span> <span class="muted small">now ${byId[id].score}</span></span><select data-id="${esc(id)}">${SCORES.map(s=>`<option ${whatIfScores[id]===s?'selected':''}>${s}</option>`).join('')}</select></label>`).join('');
+    $('#wfList').querySelectorAll('select').forEach(select=>select.addEventListener('change',()=>{whatIfScores[select.dataset.id]=Number(select.value);draw()}));
+    const modified=scored.map(i=>({...i,score:whatIfScores[i.id]??i.score}));
+    const whatIfOverall=overallOf(modified),whatIfMean=mean(modified.map(i=>i.score));
+    $('#wfOut').innerHTML=`<div class="card"><div class="muted small">Workbook "Overall"</div><div class="big">${f1(whatIfOverall)} ${deltaHtml(whatIfOverall,overall)}</div><div class="muted small" style="margin-top:10px">Mean of items</div><div class="big">${f1(whatIfMean)} ${deltaHtml(whatIfMean,itemMean)}</div><div class="muted small" style="margin-top:10px">Items changed: ${whatIfIds.filter(id=>whatIfScores[id]!==byId[id].score).length}</div></div>`;
+  };
+  const lift=()=>weak.forEach(i=>{whatIfScores[i.id]=Math.max(i.score,LIFT_TARGET)}), drop=()=>fivesWithFindings.forEach(i=>{whatIfScores[i.id]=LIFT_TARGET});
+  $('#wfLift').addEventListener('click',()=>{lift();draw()});
+  $('#wfDrop').addEventListener('click',()=>{drop();draw()});
+  $('#wfBoth').addEventListener('click',()=>{lift();drop();draw()});
+  $('#wfReset').addEventListener('click',()=>{resetScores();draw()});
+  draw();
+}
+
+/* ---------- explorer ---------- */
+$('#xArea').innerHTML='<option value="">All areas</option>'+AREAS.map(a=>`<option>${esc(a)}</option>`).join('');
+$('#xType').innerHTML+=[...new Set(items.map(i=>i.type))].map(t=>`<option>${esc(t)}</option>`).join('');
+function renderX(){
+  const a=$('#xArea').value,s=$('#xScore').value,k=$('#xKind').value,t=$('#xType').value,q=$('#xSearch').value.toLowerCase();
+  const rows=items.filter(i=>(!a||i.area===a)&&(!s||String(i.score??'na')===s)&&(!k||(k==='extra')===i.extra)&&(!t||i.type===t)&&(!q||(i.id+i.rationale.map(p=>p.text).join(' ')+i.evidence.join(' ')+i.findings.map(c=>c.msg).join(' ')).toLowerCase().includes(q)));
+  $('#xCount').textContent=`${rows.length} of ${items.length}`;
+  $('#xBody').innerHTML=rows.map(i=>`<tr class="click" data-id="${esc(i.id)}"><td class="mono">${esc(i.id)}${i.extra?' <span class="pill" title="Extra = optional checklist item">extra</span>':''}</td><td>${esc(i.area)}</td><td>${sc(i.score)}</td><td class="small">${esc(i.type)}</td><td>${i.findings.length||''}</td><td class="small muted">${esc(i.anchorMatch?'anchor '+i.anchorMatch:i.anchor?'custom text':'')}</td></tr>`).join('');
+  $('#xBody').querySelectorAll('tr').forEach(row=>bindOpen(row,row.dataset.id));
+}
+['#xArea','#xScore','#xKind','#xType'].forEach(s=>$(s).addEventListener('change',renderX));$('#xSearch').addEventListener('input',renderX);renderX();
+
+/* ---------- method ---------- */
+$('#runInfo').innerHTML='<tbody>'+D.runInfo.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v??'–')}</td></tr>`).join('')+'</tbody>';
+const methodCards=[
+ ['How the numbers are computed',`The Summary sheet averages the scored items per area, then averages the area means for "Overall" (${f1(overall)}). A plain mean over ${scored.length} scored items gives ${f1(itemMean)}. Not-applicable and unscored items are left out of both.`],
+ ['Evidence types',`${items.filter(i=>i.type===TYPE_JUDGED).length} judged, ${items.filter(i=>i.type===TYPE_TOOL_UNAVAILABLE).length} judged without the intended tool, ${items.filter(i=>i.type===TYPE_MEASURED).length} measured. Tools that ran: ${esc(RI[F.toolsRan]||'none')}.`],
+ ['Review findings',`Findings come from the optional code-review sources named in Run Info (clean-code-review, open-code-review). They are shown as the workbook cites them; this report adds no judgement of its own.`],
+ ['Reading the colours','1 red, 2 orange, 3 amber, 4 light green, 5 green. The rubric has anchors for 1, 3 and 5; 2 and 4 are judgements between anchors.']
+];
+if(scored.length) methodCards.push(['Anchor reporting',anchorObservations()]);
+$('#methodCards').innerHTML=methodCards.map(([t,b])=>`<div class="card"><h3 style="margin-top:0">${t}</h3><p style="margin:0" class="small">${b}</p></div>`).join('');
+
+/* ---------- drawer ---------- */
+let drawerOpener=null;
+const setBackgroundInert=on=>document.querySelectorAll('nav.top,main').forEach(el=>{el.inert=on});
+const ACTIVATION_KEYS=new Set(['Enter',' ']);
+/* a click or, on a non-native control, Enter/Space opens the item; the control becomes a focusable button */
+function bindOpen(element,id){
+  const native=element.tagName==='BUTTON';
+  if(!native){element.tabIndex=0;element.setAttribute('role','button')}
+  element.addEventListener('click',e=>{e.preventDefault();openItem(id,element)});
+  if(!native)element.addEventListener('keydown',e=>{if(ACTIVATION_KEYS.has(e.key)){e.preventDefault();openItem(id,element)}});
+}
+function openItem(id,opener){
+  const i=byId[id];if(!i)return;
+  drawerOpener=opener||null;
+  const parts=i.rationale.map((p,k)=>`<div class="sl ${p.elsewhere?'dim':''}"><b class="muted small">rationale ${k+1} of ${i.rationale.length}${p.elsewhere?' (says another slice settles this item)':''}</b><br>${esc(p.text)}</div>`).join('');
+  const ev=i.evidence.length?`<p class="small mono" style="line-height:1.7">${i.evidence.map(esc).join('<br>')}</p>`:'<p class="muted small">no file references</p>';
+  const cc=i.findings.length?i.findings.map(c=>`<div class="finding"><span class="mono">${esc(c.loc)}</span> · <b>${esc(c.rule)}</b> ${esc(c.title)}<br><span class="muted">${esc(c.msg)}</span></div>`).join(''):'<p class="muted small">none</p>';
+  $('#drawerPanel').innerHTML=`<button class="btn close" id="dClose">Close ✕</button><h2><span class="mono">${esc(i.id)}</span> ${sc(i.score)}</h2>
+   <p><span class="pill">${esc(i.area)}</span> <span class="pill">${esc(i.type)}</span> ${i.extra?'<span class="pill" title="Extra = optional checklist item (not part of the default core set)">extra</span>':'<span class="pill" title="Core = default checklist item, always scored">core</span>'} <span class="pill">${esc(i.status)}</span> <span class="pill">applies to: ${esc(i.applies)}</span></p>
+   <h3>Matched anchor</h3><p>${esc(i.anchor||'–')}</p>
+   <h3>Rubric</h3><dl class="kv"><dt>Score 1</dt><dd>${esc(i.a1)}</dd><dt>Score 3</dt><dd>${esc(i.a3)}</dd><dt>Score 5</dt><dd>${esc(i.a5)}</dd></dl>
+   <h3>Rationale (one part per judging slice)</h3>${parts}<h3>Cited files</h3>${ev}<h3>Review findings (${i.findings.length})</h3>${cc}`;
+  $('#drawer').classList.add('open');setBackgroundInert(true);$('#dClose').focus();
+}
+const closeDrawer=()=>{$('#drawer').classList.remove('open');setBackgroundInert(false);if(drawerOpener){drawerOpener.focus();drawerOpener=null}};
+$('#drawer').addEventListener('click',e=>{if(e.target.id==='drawer'||e.target.id==='dClose')closeDrawer()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#drawer').classList.contains('open'))closeDrawer()});
+
+/* ---------- draw ---------- */
+if(!scored.length){
+  $('#takeaways').innerHTML='<li>No item has a score, so there is nothing to chart. See "All items" and "Method" for the reasons.</li>';
+  ['areas','heatmap','attention','strengths','findings','consistency','whatif'].forEach(hideSection);
+}else renderScored();
+})();
+</script>
+</body>
+</html>

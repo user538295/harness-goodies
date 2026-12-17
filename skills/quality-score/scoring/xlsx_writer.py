@@ -5,18 +5,17 @@ carries a cached value equal to what aggregate.py computed (an absent average or
 load. The file is named `quality-score-<project>-<YYYY-MM-DD>.xlsx` and never overwrites: a clash adds `-HHMMSS`."""
 import os
 import re
-from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Dict, Optional, Tuple, Union
+from typing import Callable, Dict, Optional
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-from scoring.aggregate import NOT_APPLICABLE, SCORED, TYPE_JUDGED_TOOL_UNAVAILABLE, ScoreRow, Summary, scored_text
+from scoring.aggregate import SCORED, Summary, scored_text
 from scoring.errors import OutputError
-from scoring.rubric import Rubric
+from scoring.presentation import DATE_FORMAT, NOT_APPLICABLE_LABEL, STATUS_LABELS, TYPE_LABELS, WORKBOOK_EXTENSION, WorkbookInput, pair_taken, run_info_fields
 from scoring.xlsx_cache import FULL_CALC_ON_LOAD, inject_cached_values
 
 SUMMARY_SHEET, SCORES_SHEET, RUBRIC_SHEET, RUN_INFO_SHEET = "Summary", "Scores", "Rubric", "Run Info"
@@ -26,65 +25,34 @@ SCORES_HEADER = ("ID", "Area", "Type", "Extra", "Status", "Score", "Matched anch
 RUBRIC_HEADER = ("ID", "Area", "Type", "Extra", "Applies to", "Score 1", "Score 3", "Score 5")
 RUN_INFO_HEADER = ("Field", "Value")
 OVERALL_LABEL = "Overall"
-JUDGED_TOOL_UNAVAILABLE_LABEL = "judged (tool unavailable)"
-TYPE_LABELS = {TYPE_JUDGED_TOOL_UNAVAILABLE: JUDGED_TOOL_UNAVAILABLE_LABEL}  # the row types the workbook shows differently from their internal value
-NOT_APPLICABLE_LABEL = "not applicable"
-STATUS_LABELS = {NOT_APPLICABLE: NOT_APPLICABLE_LABEL}  # the row statuses the workbook shows differently from their internal value; the Summary formulas compare against these texts
 SCORES_AREA_COLUMN, SCORES_STATUS_COLUMN, SCORES_SCORE_COLUMN = "B", "E", "F"
 FIRST_DATA_ROW = 2
-LIST_SEPARATOR = ", "
-DATE_FORMAT = "%Y-%m-%d"
 TIME_SUFFIX_FORMAT = "%H%M%S"
 FILE_PREFIX = "quality-score"
-FILE_EXTENSION = ".xlsx"
 UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 YES, NO = "yes", "no"
 EMPTY_CACHE = ""
-NO_COMMIT = "n/a"
 MIN_COLUMN_WIDTH, COLUMN_WIDTH_PADDING = 12, 4
-
-
-@dataclass(frozen=True)
-class RunInfo:
-    date: datetime
-    project: str
-    commit: Optional[str]
-    rubricVersion: str
-    languages: Tuple[str, ...]
-    layers: Tuple[str, ...]
-    toolsRan: Tuple[str, ...]
-    onlineChecks: Tuple[str, ...]
-    filesRead: int
-    sizeFacts: Tuple[Tuple[str, Union[int, str]], ...] = ()
-    evidenceSources: Tuple[Tuple[str, str], ...] = ()  # (optional evidence source, "ran" or "not run")
-    itemFacts: Tuple[Tuple[str, int], ...] = ()  # (label, count) of the scored, not applicable and unscored rows
-
-
-@dataclass(frozen=True)
-class WorkbookInput:
-    rows: Tuple[ScoreRow, ...]
-    summary: Summary
-    runInfo: RunInfo
-    rubric: Rubric
 
 
 def file_name(project: str, date: datetime, clash: bool = False, now: Optional[datetime] = None) -> str:
     """`quality-score-<project>-<YYYY-MM-DD>.xlsx`, with `-HHMMSS` (of `now`) before the extension when `clash` is set."""
     safe_project = UNSAFE_NAME_CHARS.sub("-", project).strip("-") or "project"
     suffix = "-" + now.strftime(TIME_SUFFIX_FORMAT) if clash else ""
-    return "%s-%s-%s%s%s" % (FILE_PREFIX, safe_project, date.strftime(DATE_FORMAT), suffix, FILE_EXTENSION)
+    return "%s-%s-%s%s%s" % (FILE_PREFIX, safe_project, date.strftime(DATE_FORMAT), suffix, WORKBOOK_EXTENSION)
 
 
 def free_path(folder: str, project: str, date: datetime, now: datetime) -> str:
-    """The path for the workbook in `folder`: never an existing file (a time suffix on a clash, then a counter if even that is taken)."""
+    """The path for the workbook in `folder`: a name where neither the workbook nor its report exists (a time suffix on a clash, then a counter
+    if even that is taken)."""
     path = os.path.join(folder, file_name(project, date))
-    if not os.path.exists(path):
+    if not pair_taken(path):
         return path
     path = os.path.join(folder, file_name(project, date, True, now))
-    base, counter = path[:-len(FILE_EXTENSION)], 1
-    while os.path.exists(path):
+    base, counter = path[:-len(WORKBOOK_EXTENSION)], 1
+    while pair_taken(path):
         counter += 1
-        path = "%s-%d%s" % (base, counter, FILE_EXTENSION)
+        path = "%s-%d%s" % (base, counter, WORKBOOK_EXTENSION)
     return path
 
 
@@ -164,11 +132,7 @@ def _write_rubric(sheet, rubric):
 
 def _write_run_info(sheet, info):
     _header(sheet, RUN_INFO_HEADER)
-    fields = (("Date", info.date.strftime(DATE_FORMAT)), ("Project", info.project), ("Commit", info.commit or NO_COMMIT),
-              ("Rubric version", info.rubricVersion), ("Languages", LIST_SEPARATOR.join(info.languages)),
-              ("Layers", LIST_SEPARATOR.join(info.layers)), ("Tools ran", LIST_SEPARATOR.join(info.toolsRan)),
-              ("Online checks", LIST_SEPARATOR.join(info.onlineChecks)), ("Files read", info.filesRead), *info.itemFacts, *info.sizeFacts, *info.evidenceSources)
-    for index, field in enumerate(fields, start=FIRST_DATA_ROW):
+    for index, field in enumerate(run_info_fields(info), start=FIRST_DATA_ROW):
         _put(sheet, index, field)
 
 

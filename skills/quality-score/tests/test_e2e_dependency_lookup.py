@@ -13,9 +13,9 @@ from openpyxl import load_workbook
 
 from scoring.aggregate import TYPE_MEASURED
 from scoring.rubric import MEASURED, load as load_rubric
-from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
+from scoring.presentation import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests.support import RUBRIC_PATH, make_files
-from tests.test_cli import ENTRY, tree_hash
+from tests.test_cli import ENTRY, report_beside, tree_hash
 from tests.test_e2e_profiles import write_canned_results
 
 TOOL_IDS = ("dependency-audit", "dependency-outdated")  # known vulnerabilities (security-02) and outdated packages (dependencies-01)
@@ -77,7 +77,7 @@ class LookupCase(unittest.TestCase):
         code, out, err = self.entry(["build", "--work-dir", plan["workDir"]] + results + list(build_options))
         self.assertEqual(0, code, err)
         path = out.splitlines()[0]
-        self.assertEqual(self.before, tree_hash(self.project, skip=(path,)))
+        self.assertEqual(self.before, tree_hash(self.project, skip=(path, report_beside(path))))
         workbook = load_workbook(path, data_only=True)
         rows = {row[SCORES_ID]: row for row in workbook["Scores"].iter_rows(min_row=2, values_only=True)}
         info = {row[0]: row[1] for row in workbook["Run Info"].iter_rows(min_row=2, values_only=True)}

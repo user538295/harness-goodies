@@ -12,7 +12,7 @@ from scoring.judge_prompts import judged_items
 from scoring.rubric import TEST_AREAS, load as load_rubric
 from scoring.workdir import load as load_plan
 from tests.support import RUBRIC_PATH, make_files
-from tests.test_cli import tree_hash
+from tests.test_cli import report_beside, tree_hash
 from tests.test_e2e_profiles import ALWAYS, OVERALL_LABEL, SUMMARY_AREA, SUMMARY_SCORED, SUMMARY_TOTAL, run_entry
 
 NO_TESTS = {"README.md": "# demo\n", "app/__init__.py": "", "app/main.py": "def main():\n    return 1\n", "app/util.py": "X = 1\n"}
@@ -77,7 +77,7 @@ class NoTestsCase(unittest.TestCase):
         code, out, err = run_entry(["build", "--work-dir", plan["workDir"]] + results, self.project)
         self.assertEqual(0, code, err)
         path = out.splitlines()[0]
-        self.assertEqual(self.before, tree_hash(self.project, skip=(path,)))
+        self.assertEqual(self.before, tree_hash(self.project, skip=(path, report_beside(path))))
         return load_workbook(path, data_only=True), validated, plan
 
     def rows(self, workbook):

@@ -17,7 +17,7 @@ from scoring.adapters.dependency_audit import DependencyAuditAdapter, OutdatedDe
 from scoring.aggregate import TYPE_MEASURED
 from scoring.arguments import ArgumentError, parse
 from scoring.environment import ProcessResult, run_process
-from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
+from scoring.presentation import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests import test_cli
 from tests.support import RUBRIC_PATH, make_files
 

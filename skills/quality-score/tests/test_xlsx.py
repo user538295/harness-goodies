@@ -14,7 +14,8 @@ from scoring.errors import OutputError
 from scoring.validator import EvidenceRef, JudgedScore, MergeResult
 from scoring import xlsx_writer
 from scoring.xlsx_cache import inject_cached_values
-from scoring.xlsx_writer import (NOT_APPLICABLE_LABEL, RUBRIC_HEADER, RunInfo, SCORES_HEADER, SHEET_TITLES, WorkbookInput, file_name, free_path, summary_cache, write)
+from scoring.presentation import NOT_APPLICABLE_LABEL, RunInfo, WorkbookInput
+from scoring.xlsx_writer import RUBRIC_HEADER, SCORES_HEADER, SHEET_TITLES, file_name, free_path, summary_cache, write
 from tests.support import RUBRIC_PATH
 
 DATE = datetime(2026, 12, 15, 9, 30, 0)
@@ -49,6 +50,13 @@ class FileNameTest(FolderTestCase):
         second = free_path(self.folder, "demo", DATE, LATER)
         self.assertEqual("quality-score-demo-2026-12-15-140507.xlsx", os.path.basename(second))
         open(second, "wb").close()
+        self.assertEqual("quality-score-demo-2026-12-15-140507-2.xlsx", os.path.basename(free_path(self.folder, "demo", DATE, LATER)))
+
+    def test_a_stale_report_with_the_name_makes_the_pair_take_the_next_free_name(self):
+        open(os.path.join(self.folder, "quality-score-demo-2026-12-15.html"), "wb").close()
+        first = free_path(self.folder, "demo", DATE, LATER)
+        self.assertEqual("quality-score-demo-2026-12-15-140507.xlsx", os.path.basename(first))
+        open(os.path.join(self.folder, "quality-score-demo-2026-12-15-140507.html"), "wb").close()
         self.assertEqual("quality-score-demo-2026-12-15-140507-2.xlsx", os.path.basename(free_path(self.folder, "demo", DATE, LATER)))
 
     def test_write_never_overwrites_an_existing_file(self):

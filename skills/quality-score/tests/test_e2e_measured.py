@@ -15,9 +15,9 @@ from openpyxl import load_workbook
 
 from scoring.aggregate import TYPE_MEASURED
 from scoring.rubric import MEASURED
-from scoring.xlsx_writer import JUDGED_TOOL_UNAVAILABLE_LABEL
+from scoring.presentation import JUDGED_TOOL_UNAVAILABLE_LABEL
 from tests.support import make_files
-from tests.test_cli import ENTRY, tree_hash
+from tests.test_cli import ENTRY, build_outputs, tree_hash
 from tests.test_e2e_profiles import SCORE, SCORES_ID, SCORES_STATUS, ProfileCase, write_canned_results
 
 COVERAGE_ITEM = "coverage-01"
@@ -72,8 +72,8 @@ class MeasuredCase(ProfileCase):
         self.assertEqual(0, code, err)
         code, out, err = run_entry(["build", "--work-dir", plan["workDir"]] + results, self.project, path_dirs)
         self.assertEqual(0, code, err)
-        path, score_line = out.splitlines()
-        self.assertEqual(self.before, tree_hash(self.project, skip=(path,)))
+        path, score_line, report = build_outputs(out)
+        self.assertEqual(self.before, tree_hash(self.project, skip=(path, report)))
         self.assertFalse(os.path.exists(os.path.join(self.project, EXECUTED_MARKER)))  # no project code or test ran
         return load_workbook(path, data_only=True), score_line, err
 
